@@ -19,7 +19,7 @@ class DashboardController extends Controller
             'izin_cuti' => Pegawai::where('status', 'Cuti')->count(),
             'non_aktif' => Pegawai::where('status', 'Non-Aktif')->count(),
         ];
-
+        ////aaaa
         try {
             $listSatker = DB::connection('mysql_eksternal')->table('tmst_satker')
                 ->select('IdSatker', 'NamaSatker')
