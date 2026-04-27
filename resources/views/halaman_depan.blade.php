@@ -1,0 +1,195 @@
+@extends('layouts.main')
+
+@section('konten')
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
+<style>
+    .select2-container--default .select2-selection--single {
+        border-radius: 20px !important; border: 1px solid #e2e8f0 !important; height: 50px !important; padding: 10px !important; background: #f8fafc !important; font-weight: 700 !important; color: #334155 !important;
+    }
+    .select2-container--default .select2-selection--single .select2-selection__arrow { height: 48px !important; }
+</style>
+
+{{-- 1. FILTER --}}
+<div class="bg-white p-8 rounded-[40px] border border-slate-100 shadow-sm mb-10">
+    <form action="{{ route('dashboard') }}" method="GET" id="filterForm">
+        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 block">Cari & Pilih Satuan Kerja</label>
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+            <div class="md:col-span-11">
+                <select name="satker" id="selectSatker" class="w-full">
+                    <option value="">-- Seluruh Satuan Kerja Nasional --</option>
+                    @foreach($list_satker as $s)
+                        <option value="{{ $s->IdSatker }}" {{ $selected_satker == $s->IdSatker ? 'selected' : '' }}>{{ $s->NamaSatker }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="md:col-span-1 flex justify-center">
+                @if($selected_satker)
+                    <a href="{{ route('dashboard') }}" class="p-4 bg-slate-100 text-slate-500 rounded-2xl hover:bg-slate-200 transition-all shadow-sm">✕</a>
+                @endif
+            </div>
+        </div>
+    </form>
+</div>
+
+{{-- 2. TOP CARDS --}}
+<div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
+    <div class="bg-white p-8 rounded-[35px] border border-slate-100 shadow-sm flex items-center justify-between">
+        <div class="w-16 h-16 bg-indigo-50 rounded-2xl flex items-center justify-center text-3xl">🪪</div>
+        <div class="text-right">
+            <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest">Pegawai Aktif</p>
+            <h3 class="text-4xl font-black text-slate-800 tracking-tighter">{{ number_format($card_atas['total_aktif']) }}</h3>
+        </div>
+    </div>
+    <div class="bg-white p-8 rounded-[35px] border border-slate-100 shadow-sm flex items-center justify-between">
+        <div class="w-16 h-16 bg-emerald-50 rounded-2xl flex items-center justify-center text-3xl">⚖️</div>
+        <div class="text-right">
+            <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest">Pegawai Teknis</p>
+            <h3 class="text-4xl font-black text-slate-800 tracking-tighter">{{ number_format($card_atas['total_teknis']) }}</h3>
+        </div>
+    </div>
+    <div class="bg-white p-8 rounded-[35px] border border-slate-100 shadow-sm flex items-center justify-between">
+        <div class="w-16 h-16 bg-rose-50 rounded-2xl flex items-center justify-center text-3xl">📊</div>
+        <div class="text-right">
+            <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest">Non-Teknis</p>
+            <h3 class="text-4xl font-black text-slate-800 tracking-tighter">{{ number_format($card_atas['total_non_teknis']) }}</h3>
+        </div>
+    </div>
+</div>
+
+{{-- 3. MAP --}}
+<div class="bg-white p-2 rounded-[45px] border border-slate-100 shadow-sm mb-10 overflow-hidden">
+    <div id="map" class="h-[500px] w-full rounded-[35px] z-0"></div>
+</div>
+
+{{-- 4. BARIS 1: GENDER & GENERASI --}}
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-10 mb-10 text-center">
+    <div class="bg-white p-10 rounded-[50px] border border-slate-100 shadow-md">
+        <p class="text-slate-400 text-xs font-black uppercase mb-8 tracking-[0.2em]">Gender Ratio</p>
+        <div class="h-[400px] flex justify-center"><canvas id="chartGender"></canvas></div>
+    </div>
+    <div class="bg-white p-10 rounded-[50px] border border-slate-100 shadow-sm text-center">
+        <p class="text-slate-400 text-xs font-black uppercase mb-8 tracking-[0.2em]">Sebaran Generasi</p>
+        <div class="h-[400px] flex justify-center"><canvas id="chartGenerasiHalamanDepan"></canvas></div>
+    </div>
+</div>
+
+{{-- 5. BARIS 2: STATUS & WILAYAH --}}
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-10 mb-10 text-center">
+    <div class="bg-white p-10 rounded-[50px] border border-slate-100 shadow-sm text-center">
+        <p class="text-slate-400 text-xs font-black uppercase mb-8 tracking-[0.2em]">Distribusi Status Pegawai</p>
+        <div class="h-[400px] flex justify-center"><canvas id="chartStatus"></canvas></div>
+    </div>
+    <div class="bg-white p-10 rounded-[50px] border border-slate-100 shadow-sm text-center">
+        <p class="text-slate-400 text-xs font-black uppercase mb-8 tracking-[0.2em]">Sebaran Wilayah Kerja</p>
+        <div class="h-[400px] flex justify-center"><canvas id="chartSebaranPulau"></canvas></div>
+    </div>
+</div>
+
+{{-- 6. GOLONGAN DETAIL (AUTO-HIDE IF EMPTY) --}}
+<div class="grid grid-cols-1 md:grid-cols-2 gap-10 mb-10">
+    @if(count($gol_pns) > 0)
+    <div class="bg-white p-8 rounded-[40px] border border-slate-100 shadow-sm text-center">
+        <h4 class="text-slate-800 font-bold mb-6 text-sm uppercase">Golongan PNS</h4>
+        <div class="h-[300px]"><canvas id="chartPNS"></canvas></div>
+    </div>
+    @endif
+
+    @if(count($gol_pppk) > 0)
+    <div class="bg-white p-8 rounded-[40px] border border-slate-100 shadow-sm text-center">
+        <h4 class="text-slate-800 font-bold mb-6 text-sm uppercase">Golongan PPPK</h4>
+        <div class="h-[300px]"><canvas id="chartPPPK"></canvas></div>
+    </div>
+    @endif
+
+    @if(count($gol_militer) > 0)
+    <div class="bg-white p-8 rounded-[40px] border border-slate-100 shadow-sm text-center">
+        <h4 class="text-slate-800 font-bold mb-6 text-sm uppercase">Pangkat Militer</h4>
+        <div class="h-[300px]"><canvas id="chartMiliter"></canvas></div>
+    </div>
+    @endif
+
+    @if(count($gol_polri) > 0)
+    <div class="bg-white p-8 rounded-[40px] border border-slate-100 shadow-sm text-center">
+        <h4 class="text-slate-800 font-bold mb-6 text-sm uppercase">Pangkat Polri</h4>
+        <div class="h-[300px]"><canvas id="chartPolri"></canvas></div>
+    </div>
+    @endif
+</div>
+
+{{-- 7. PENDIDIKAN & UMUR --}}
+<div class="grid grid-cols-1 md:grid-cols-2 gap-10 mb-10">
+    <div class="bg-white p-10 rounded-[50px] border border-slate-100 shadow-sm text-center">
+        <h4 class="text-slate-800 font-bold mb-6 text-sm uppercase tracking-widest">Tingkat Pendidikan</h4>
+        <div class="h-[350px]"><canvas id="chartPendidikan"></canvas></div>
+    </div>
+    <div class="bg-white p-10 rounded-[50px] border border-slate-100 shadow-sm text-center">
+        <h4 class="text-slate-800 font-bold mb-6 text-sm uppercase tracking-widest">Age Groups</h4>
+        <div class="h-[350px]"><canvas id="chartUmur"></canvas></div>
+    </div>
+</div>
+
+{{-- 8. GOLONGAN ALL (PALING BAWAH) --}}
+<div class="bg-white p-10 rounded-[50px] border border-slate-100 shadow-sm text-center mb-10">
+    <h4 class="text-slate-800 font-bold mb-8 text-sm uppercase tracking-[0.2em]">Jumlah Pegawai Tiap Golongan</h4>
+    <div class="h-[450px] w-full"><canvas id="chartGolonganAll"></canvas></div>
+</div>
+
+<script>
+    const palette = { emerald: '#10b981', teal: '#14b8a6', green: '#22c55e', pink: '#f472b6', indigo: '#4f46e5', amber: '#f59e0b', red: '#ef4444', slate: '#64748b' };
+    Chart.register(ChartDataLabels);
+
+    Chart.defaults.font.family = "'Plus Jakarta Sans', sans-serif";
+    Chart.defaults.font.weight = 'bold';
+    Chart.defaults.color = '#334155';
+    Chart.defaults.set('plugins.datalabels', {
+        anchor: 'end', align: 'top', offset: 5, color: '#1e293b', font: { size: 11 },
+        formatter: (v) => v.toLocaleString('id-ID')
+    });
+
+    $(document).ready(function() {
+        $('#selectSatker').select2({ placeholder: "-- Cari Satuan Kerja --", allowClear: true, width: '100%' });
+        $('#selectSatker').on('change', function() { if($(this).val() !== undefined) $('#filterForm').submit(); });
+
+        var map = L.map('map', { scrollWheelZoom: false }).setView([-2.5489, 118.0149], 5);
+        L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png').addTo(map);
+        @json($map_data).forEach(loc => { if(loc.lat && loc.lng) L.marker([parseFloat(loc.lat), parseFloat(loc.lng)]).addTo(map).bindPopup(`<b>${loc.NamaSatker}</b><br>${loc.total_pegawai} Pegawai`); });
+
+        const renderIfExist = (id, config) => { if(document.getElementById(id)) new Chart(document.getElementById(id), config); };
+
+        // Baris 1 & 2
+        renderIfExist('chartGender', { type: 'doughnut', data: { labels: ['Laki-laki', 'Perempuan'], datasets: [{ data: @json($statistik_gender).map(d => d.total), backgroundColor: [palette.emerald, palette.pink], cutout: '70%', borderRadius: 15 }] }, options: { responsive: true, maintainAspectRatio: false } });
+        renderIfExist('chartGenerasiHalamanDepan', { type: 'pie', data: { labels: @json($statistik_generasi).map(d => d.label_generasi), datasets: [{ data: @json($statistik_generasi).map(d => d.total), backgroundColor: [palette.red, palette.indigo, palette.emerald, palette.amber, palette.slate], borderWidth: 5, borderColor: '#fff' }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { datalabels: { anchor: 'center', align: 'center', color: '#fff', formatter: (v, ctx) => { let sum = ctx.chart.data.datasets[0].data.reduce((a, b) => a + b, 0); return (v * 100 / sum).toFixed(1) + "%"; } } } } });
+        renderIfExist('chartStatus', { type: 'bar', data: { labels: @json($statistik_status).map(d => d.nama_status), datasets: [{ label: 'Jumlah', data: @json($statistik_status).map(d => d.total), backgroundColor: palette.teal, borderRadius: 10 }] }, options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false } });
+        renderIfExist('chartSebaranPulau', { type: 'bar', data: { labels: @json($sebaran_pulau).map(d => d.blok_pulau), datasets: [{ label: 'Pegawai', data: @json($sebaran_pulau).map(d => d.total), backgroundColor: palette.indigo, borderRadius: 12 }] }, options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false } });
+
+        // Baris 3 (Golongan Detail)
+        const rankConf = (data, color, label) => ({ type: 'bar', data: { labels: data.map(d => (d.label || d.pangkat)), datasets: [{ label: label, data: data.map(d => d.total), backgroundColor: color, borderRadius: 5 }] }, options: { responsive: true, maintainAspectRatio: false } });
+        if(@json($gol_pns).length) renderIfExist('chartPNS', rankConf(@json($gol_pns), palette.emerald, 'PNS'));
+        if(@json($gol_pppk).length) renderIfExist('chartPPPK', rankConf(@json($gol_pppk), palette.teal, 'PPPK'));
+        if(@json($gol_militer).length) renderIfExist('chartMiliter', rankConf(@json($gol_militer), palette.green, 'Militer'));
+        if(@json($gol_polri).length) renderIfExist('chartPolri', rankConf(@json($gol_polri), '#84cc16', 'Polri'));
+
+        // Baris 4 (Update Pendidikan & Umur)
+        renderIfExist('chartPendidikan', { 
+            type: 'bar', 
+            data: { 
+                labels: @json($statistik_pendidikan).map(d => d.label), 
+                datasets: [{ label: 'Jumlah Pegawai', data: @json($statistik_pendidikan).map(d => d.total), backgroundColor: palette.emerald, borderRadius: 8 }] 
+            }, 
+            options: { responsive: true, maintainAspectRatio: false } 
+        });
+        renderIfExist('chartUmur', { type: 'bar', data: { labels: @json($statistik_umur).map(d => d.kelompok_umur), datasets: [{ label: 'Usia', data: @json($statistik_umur).map(d => d.total), backgroundColor: palette.green, borderRadius: 8 }] }, options: { responsive: true, maintainAspectRatio: false } });
+
+        // Baris Terakhir (Golongan All)
+        renderIfExist('chartGolonganAll', { type: 'bar', data: { labels: @json($statistik_golongan_all).map(d => d.nama_golongan), datasets: [{ label: 'Jumlah Pegawai', data: @json($statistik_golongan_all).map(d => d.total), backgroundColor: palette.indigo, borderRadius: 12, barThickness: 'flex' }] }, options: { responsive: true, maintainAspectRatio: false, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grace: '20%' } } } });
+    });
+</script>
+@endsection
