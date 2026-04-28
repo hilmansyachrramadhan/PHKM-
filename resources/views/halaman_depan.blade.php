@@ -69,23 +69,23 @@
     <div id="map" class="h-[500px] w-full rounded-[35px] z-0"></div>
 </div>
 
-{{-- 4. BARIS 1: GENDER & GENERASI --}}
+{{-- 4. BARIS 1: GENDER & TOTAL JENIS PEGAWAI (NEW FEATURE) --}}
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-10 mb-10 text-center">
     <div class="bg-white p-10 rounded-[50px] border border-slate-100 shadow-md">
         <p class="text-slate-400 text-xs font-black uppercase mb-8 tracking-[0.2em]">Gender Ratio</p>
         <div class="h-[400px] flex justify-center"><canvas id="chartGender"></canvas></div>
     </div>
     <div class="bg-white p-10 rounded-[50px] border border-slate-100 shadow-sm text-center">
-        <p class="text-slate-400 text-xs font-black uppercase mb-8 tracking-[0.2em]">Sebaran Generasi</p>
-        <div class="h-[400px] flex justify-center"><canvas id="chartGenerasiHalamanDepan"></canvas></div>
+        <p class="text-slate-400 text-xs font-black uppercase mb-8 tracking-[0.2em]">Total Pegawai Per Jenis (Nasional)</p>
+        <div class="h-[400px] flex justify-center"><canvas id="chartJenisTotal"></canvas></div>
     </div>
 </div>
 
-{{-- 5. BARIS 2: STATUS & WILAYAH --}}
+{{-- 5. BARIS 2: GENERASI & WILAYAH --}}
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-10 mb-10 text-center">
     <div class="bg-white p-10 rounded-[50px] border border-slate-100 shadow-sm text-center">
-        <p class="text-slate-400 text-xs font-black uppercase mb-8 tracking-[0.2em]">Distribusi Status Pegawai</p>
-        <div class="h-[400px] flex justify-center"><canvas id="chartStatus"></canvas></div>
+        <p class="text-slate-400 text-xs font-black uppercase mb-8 tracking-[0.2em]">Sebaran Generasi</p>
+        <div class="h-[400px] flex justify-center"><canvas id="chartGenerasiHalamanDepan"></canvas></div>
     </div>
     <div class="bg-white p-10 rounded-[50px] border border-slate-100 shadow-sm text-center">
         <p class="text-slate-400 text-xs font-black uppercase mb-8 tracking-[0.2em]">Sebaran Wilayah Kerja</p>
@@ -93,7 +93,13 @@
     </div>
 </div>
 
-{{-- 6. GOLONGAN DETAIL (AUTO-HIDE IF EMPTY) --}}
+{{-- 6. BARIS 3: STATUS PEGAWAI --}}
+<div class="bg-white p-10 rounded-[50px] border border-slate-100 shadow-sm text-center mb-10">
+    <p class="text-slate-400 text-xs font-black uppercase mb-8 tracking-[0.2em]">Distribusi Status Pegawai</p>
+    <div class="h-[400px] flex justify-center"><canvas id="chartStatus"></canvas></div>
+</div>
+
+{{-- 7. GOLONGAN DETAIL (AUTO-HIDE IF EMPTY) --}}
 <div class="grid grid-cols-1 md:grid-cols-2 gap-10 mb-10">
     @if(count($gol_pns) > 0)
     <div class="bg-white p-8 rounded-[40px] border border-slate-100 shadow-sm text-center">
@@ -124,7 +130,7 @@
     @endif
 </div>
 
-{{-- 7. PENDIDIKAN & UMUR --}}
+{{-- 8. PENDIDIKAN & UMUR --}}
 <div class="grid grid-cols-1 md:grid-cols-2 gap-10 mb-10">
     <div class="bg-white p-10 rounded-[50px] border border-slate-100 shadow-sm text-center">
         <h4 class="text-slate-800 font-bold mb-6 text-sm uppercase tracking-widest">Tingkat Pendidikan</h4>
@@ -136,7 +142,7 @@
     </div>
 </div>
 
-{{-- 8. GOLONGAN ALL (PALING BAWAH) --}}
+{{-- 9. GOLONGAN ALL (PALING BAWAH) --}}
 <div class="bg-white p-10 rounded-[50px] border border-slate-100 shadow-sm text-center mb-10">
     <h4 class="text-slate-800 font-bold mb-8 text-sm uppercase tracking-[0.2em]">Jumlah Pegawai Tiap Golongan</h4>
     <div class="h-[450px] w-full"><canvas id="chartGolonganAll"></canvas></div>
@@ -164,31 +170,48 @@
 
         const renderIfExist = (id, config) => { if(document.getElementById(id)) new Chart(document.getElementById(id), config); };
 
-        // Baris 1 & 2
+        // Gender & Jenis Pegawai Total (Barchart Baru)
         renderIfExist('chartGender', { type: 'doughnut', data: { labels: ['Laki-laki', 'Perempuan'], datasets: [{ data: @json($statistik_gender).map(d => d.total), backgroundColor: [palette.emerald, palette.pink], cutout: '70%', borderRadius: 15 }] }, options: { responsive: true, maintainAspectRatio: false } });
+        
+        renderIfExist('chartJenisTotal', { 
+            type: 'bar', 
+            data: { 
+                labels: @json($statistik_jenis_total).map(d => d.kelompok_jenis), 
+                datasets: [{ 
+                    label: 'Jumlah Pegawai', 
+                    data: @json($statistik_jenis_total).map(d => d.total), 
+                    backgroundColor: [palette.emerald, palette.indigo, palette.amber, palette.red],
+                    borderRadius: 12,
+                    barThickness: 40
+                }] 
+            }, 
+            options: { 
+                responsive: true, 
+                maintainAspectRatio: false, 
+                plugins: { legend: { display: false } },
+                scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grace: '20%' } }
+            } 
+        });
+
+        // Generasi & Wilayah
         renderIfExist('chartGenerasiHalamanDepan', { type: 'pie', data: { labels: @json($statistik_generasi).map(d => d.label_generasi), datasets: [{ data: @json($statistik_generasi).map(d => d.total), backgroundColor: [palette.red, palette.indigo, palette.emerald, palette.amber, palette.slate], borderWidth: 5, borderColor: '#fff' }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { datalabels: { anchor: 'center', align: 'center', color: '#fff', formatter: (v, ctx) => { let sum = ctx.chart.data.datasets[0].data.reduce((a, b) => a + b, 0); return (v * 100 / sum).toFixed(1) + "%"; } } } } });
-        renderIfExist('chartStatus', { type: 'bar', data: { labels: @json($statistik_status).map(d => d.nama_status), datasets: [{ label: 'Jumlah', data: @json($statistik_status).map(d => d.total), backgroundColor: palette.teal, borderRadius: 10 }] }, options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false } });
         renderIfExist('chartSebaranPulau', { type: 'bar', data: { labels: @json($sebaran_pulau).map(d => d.blok_pulau), datasets: [{ label: 'Pegawai', data: @json($sebaran_pulau).map(d => d.total), backgroundColor: palette.indigo, borderRadius: 12 }] }, options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false } });
 
-        // Baris 3 (Golongan Detail)
+        // Status
+        renderIfExist('chartStatus', { type: 'bar', data: { labels: @json($statistik_status).map(d => d.nama_status), datasets: [{ label: 'Jumlah', data: @json($statistik_status).map(d => d.total), backgroundColor: palette.teal, borderRadius: 10 }] }, options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false } });
+
+        // Golongan Detail
         const rankConf = (data, color, label) => ({ type: 'bar', data: { labels: data.map(d => (d.label || d.pangkat)), datasets: [{ label: label, data: data.map(d => d.total), backgroundColor: color, borderRadius: 5 }] }, options: { responsive: true, maintainAspectRatio: false } });
         if(@json($gol_pns).length) renderIfExist('chartPNS', rankConf(@json($gol_pns), palette.emerald, 'PNS'));
         if(@json($gol_pppk).length) renderIfExist('chartPPPK', rankConf(@json($gol_pppk), palette.teal, 'PPPK'));
         if(@json($gol_militer).length) renderIfExist('chartMiliter', rankConf(@json($gol_militer), palette.green, 'Militer'));
         if(@json($gol_polri).length) renderIfExist('chartPolri', rankConf(@json($gol_polri), '#84cc16', 'Polri'));
 
-        // Baris 4 (Update Pendidikan & Umur)
-        renderIfExist('chartPendidikan', { 
-            type: 'bar', 
-            data: { 
-                labels: @json($statistik_pendidikan).map(d => d.label), 
-                datasets: [{ label: 'Jumlah Pegawai', data: @json($statistik_pendidikan).map(d => d.total), backgroundColor: palette.emerald, borderRadius: 8 }] 
-            }, 
-            options: { responsive: true, maintainAspectRatio: false } 
-        });
+        // Pendidikan & Umur
+        renderIfExist('chartPendidikan', { type: 'bar', data: { labels: @json($statistik_pendidikan).map(d => d.label), datasets: [{ label: 'Jumlah Pegawai', data: @json($statistik_pendidikan).map(d => d.total), backgroundColor: palette.emerald, borderRadius: 8 }] }, options: { responsive: true, maintainAspectRatio: false } });
         renderIfExist('chartUmur', { type: 'bar', data: { labels: @json($statistik_umur).map(d => d.kelompok_umur), datasets: [{ label: 'Usia', data: @json($statistik_umur).map(d => d.total), backgroundColor: palette.green, borderRadius: 8 }] }, options: { responsive: true, maintainAspectRatio: false } });
 
-        // Baris Terakhir (Golongan All)
+        // Golongan All
         renderIfExist('chartGolonganAll', { type: 'bar', data: { labels: @json($statistik_golongan_all).map(d => d.nama_golongan), datasets: [{ label: 'Jumlah Pegawai', data: @json($statistik_golongan_all).map(d => d.total), backgroundColor: palette.indigo, borderRadius: 12, barThickness: 'flex' }] }, options: { responsive: true, maintainAspectRatio: false, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grace: '20%' } } } });
     });
 </script>
