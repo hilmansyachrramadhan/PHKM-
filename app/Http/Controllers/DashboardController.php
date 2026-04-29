@@ -209,6 +209,41 @@ class DashboardController extends Controller
                 ->orderBy('urutan', 'asc')
                 ->get();
 
+                // --- QUERY MASA KERJA (MENGGUNAKAN CTE) ---
+$sqlMasaKerja = "
+    WITH rw_jabatan AS (
+        SELECT *, ROW_NUMBER() OVER (PARTITION BY IdPegawai ORDER BY TMTJabatanMulai ASC) AS RANK_RIWAYAT
+        FROM trans_riwayat_jabatan 
+    ),
+    mk AS (
+        SELECT IdPegawai,
+            CASE    
+                WHEN YEAR(NOW())-YEAR(TMTJabatanMulai) BETWEEN 0 AND 5 THEN '0 - 5 tahun'
+                WHEN YEAR(NOW())-YEAR(TMTJabatanMulai) BETWEEN 6 AND 10 THEN '6 - 10 tahun'
+                WHEN YEAR(NOW())-YEAR(TMTJabatanMulai) BETWEEN 11 AND 15 THEN '11 - 15 tahun'
+                WHEN YEAR(NOW())-YEAR(TMTJabatanMulai) BETWEEN 16 AND 20 THEN '16 - 20 tahun'
+                WHEN YEAR(NOW())-YEAR(TMTJabatanMulai) BETWEEN 21 AND 25 THEN '21 - 25 tahun'
+                WHEN YEAR(NOW())-YEAR(TMTJabatanMulai) BETWEEN 26 AND 30 THEN '26 - 30 tahun'
+                WHEN YEAR(NOW())-YEAR(TMTJabatanMulai) > 30 THEN '> 30 Tahun'
+                ELSE 'Lainnya'
+            END AS RentangMasaKerja
+        FROM rw_jabatan 
+        WHERE RANK_RIWAYAT = 1
+    )
+    SELECT 
+        COALESCE(mk.RentangMasaKerja, 'Tidak Ada Riwayat') AS label, 
+        COUNT(tp.IdPegawai) AS total
+    FROM tmst_pegawai tp
+    LEFT JOIN mk ON tp.IdPegawai = mk.IdPegawai
+    LEFT JOIN tmst_struktur_organisasi tso ON tp.IdStrukturOrganisasi = tso.IdRefStrukturOrganisasi
+    WHERE tp.statusPegawai IN (1,2,3,5,6,9,14,15)
+    " . ($filterSatker ? " AND tso.IdSatker = :satker " : "") . "
+    GROUP BY label
+";
+
+$params = $filterSatker ? ['satker' => $filterSatker] : [];
+$statistikMasaKerja = collect(DB::connection('mysql_eksternal')->select($sqlMasaKerja, $params));
+
             $auditNull = [
                 'hobi_null' => (clone $query)->where(function($q) { $q->whereNull('KegemaranHobi')->orWhere('KegemaranHobi', ''); })->count(),
                 'ciri_null' => (clone $query)->where(function($q) { $q->whereNull('CiriKhusus')->orWhere('CiriKhusus', ''); })->count(),
@@ -240,6 +275,7 @@ class DashboardController extends Controller
             'statistik_pendidikan'  => $statistikPendidikan,
             'statistik_teknis'      => $statistikTeknis,
             'card_atas'             => $cardAtas,
+            'statistik_masa_kerja' => $statistikMasaKerja,
         ]));
     }
 
