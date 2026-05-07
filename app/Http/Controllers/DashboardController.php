@@ -152,24 +152,55 @@ class DashboardController extends Controller
                 ->get();
 
             // REVISI GOLONGAN DETAIL (PNS, PPPK, DLL)
-            $allGolongan = (clone $query)
-                ->join('tref_golongan_ruang as tgr_detail', 'tp.KodeGolonganRuang', '=', 'tgr_detail.IdGolonganRuang')
-                ->leftJoin('tref_jenis_pegawai as tjp_detail', 'tp.JenisPegawai', '=', 'tjp_detail.IdJenisPegawai')
-                ->select(
-                    'tgr_detail.KodeGolonganRuang as label', 
-                    'tjp_detail.NamaJenisPegawai as nama_jenis', 
-                    DB::raw('count(tp.IdPegawai) as total')
-                )
-                ->whereIn('tp.StatusPegawai', [1, 2, 3, 5, 6, 9, 14, 15])
-                ->groupBy('tgr_detail.KodeGolonganRuang', 'tjp_detail.NamaJenisPegawai', 'tgr_detail.IdGolonganRuang') 
-                ->orderBy('tgr_detail.IdGolonganRuang', 'desc') 
-                ->get();
+           $allGolongan = (clone $query)
+    ->join('tref_golongan_ruang as tgr_detail', 'tp.KodeGolonganRuang', '=', 'tgr_detail.IdGolonganRuang')
+    ->leftJoin('tref_jenis_pegawai as tjp_detail', 'tp.JenisPegawai', '=', 'tjp_detail.IdJenisPegawai')
+    ->select(
+        'tgr_detail.KodeGolonganRuang as label', 
+        'tjp_detail.NamaJenisPegawai as nama_jenis', 
+        DB::raw('count(tp.IdPegawai) as total')
+    )
+    ->whereIn('tp.StatusPegawai', [1, 2, 3, 5, 6, 9, 14, 15])
+    ->groupBy('tgr_detail.KodeGolonganRuang', 'tjp_detail.NamaJenisPegawai', 'tgr_detail.IdGolonganRuang') 
+    ->orderBy('tgr_detail.IdGolonganRuang', 'asc') 
+    ->get();
 
-            // --- REVISI PEMBAGIAN GOLONGAN (STR_CONTAINS UNTUK PNS AKTIF DLL) ---
-            $golPNS = $allGolongan->filter(fn($item) => str_contains(strtolower($item->nama_jenis), 'pns'))->values();
-            $golPPPK = $allGolongan->filter(fn($item) => str_contains(strtolower($item->nama_jenis), 'pppk'))->values();
-            $golMiliter = $allGolongan->filter(fn($item) => str_contains(strtolower($item->nama_jenis), 'militer'))->values();
-            $golPolri = $allGolongan->filter(fn($item) => str_contains(strtolower($item->nama_jenis), 'polri'))->values();
+// --- LOGIKA FILTERING TANPA KOLOM NAMA_PANGKAT ---
+
+// 1. PNS: Format 1/a, II/b, dsb
+$golPNS = $allGolongan->filter(function($item) {
+    $jenis = strtolower($item->nama_jenis);
+    return str_contains($jenis, 'pns') && str_contains($item->label, '/');
+})->values();
+
+// 2. PPPK: Hanya I sampai IX
+$allowedPPPK = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
+$golPPPK = $allGolongan->filter(function($item) use ($allowedPPPK) {
+    $jenis = strtolower($item->nama_jenis);
+    return str_contains($jenis, 'pppk') && in_array($item->label, $allowedPPPK);
+})->values();
+
+// 3. TNI/MILITER: Ambil semua yang jenisnya TNI/Militer (pake label kode yg ada saja)
+$golMiliter = $allGolongan->filter(function($item) {
+    $jenis = strtolower($item->nama_jenis);
+    return str_contains($jenis, 'tni') || str_contains($jenis, 'militer');
+})
+// Kelompokkan berdasarkan label (Nama Pangkat)
+->groupBy('label')
+// Gabungkan totalnya
+->map(function ($group) {
+    return (object) [
+        'label' => $group->first()->label,
+        'total' => $group->sum('total')
+    ];
+})
+->values();
+
+// 4. POLRI: Ambil semua yang jenisnya POLRI
+$golPolri = $allGolongan->filter(function($item) {
+    $jenis = strtolower($item->nama_jenis);
+    return str_contains($jenis, 'polri');
+})->values();
 
             // --- UPDATE QUERY PENDIDIKAN (JOIN IdRefTingkatPendidikan & ORDER BY Urutan) ---
             $statistikPendidikan = DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
@@ -211,34 +242,40 @@ class DashboardController extends Controller
 
                 // --- QUERY MASA KERJA (MENGGUNAKAN CTE) ---
 $sqlMasaKerja = "
-    WITH rw_jabatan AS (
-        SELECT *, ROW_NUMBER() OVER (PARTITION BY IdPegawai ORDER BY TMTJabatanMulai ASC) AS RANK_RIWAYAT
-        FROM trans_riwayat_jabatan 
+    WITH rw_awal AS (
+        /* Kita ambil TMT paling awal (ASC) untuk dapet masa kerja murni */
+        SELECT IdPegawai, TMTJabatanMulai,
+               ROW_NUMBER() OVER (PARTITION BY IdPegawai ORDER BY TMTJabatanMulai ASC) as rn
+        FROM trans_riwayat_jabatan
     ),
     mk AS (
-        SELECT IdPegawai,
-            CASE    
-                WHEN YEAR(NOW())-YEAR(TMTJabatanMulai) BETWEEN 0 AND 5 THEN '0 - 5 tahun'
-                WHEN YEAR(NOW())-YEAR(TMTJabatanMulai) BETWEEN 6 AND 10 THEN '6 - 10 tahun'
-                WHEN YEAR(NOW())-YEAR(TMTJabatanMulai) BETWEEN 11 AND 15 THEN '11 - 15 tahun'
-                WHEN YEAR(NOW())-YEAR(TMTJabatanMulai) BETWEEN 16 AND 20 THEN '16 - 20 tahun'
-                WHEN YEAR(NOW())-YEAR(TMTJabatanMulai) BETWEEN 21 AND 25 THEN '21 - 25 tahun'
-                WHEN YEAR(NOW())-YEAR(TMTJabatanMulai) BETWEEN 26 AND 30 THEN '26 - 30 tahun'
-                WHEN YEAR(NOW())-YEAR(TMTJabatanMulai) > 30 THEN '> 30 Tahun'
-                ELSE 'Lainnya'
-            END AS RentangMasaKerja
-        FROM rw_jabatan 
-        WHERE RANK_RIWAYAT = 1
+        SELECT IdPegawai, TIMESTAMPDIFF(YEAR, TMTJabatanMulai, NOW()) AS ThnMasaKerja
+        FROM rw_awal
+        WHERE rn = 1
     )
     SELECT 
-        COALESCE(mk.RentangMasaKerja, 'Tidak Ada Riwayat') AS label, 
-        COUNT(tp.IdPegawai) AS total
+        CASE 
+            WHEN mk.ThnMasaKerja BETWEEN 0 AND 5 THEN '0 - 5 thn'
+            WHEN mk.ThnMasaKerja BETWEEN 6 AND 10 THEN '6 - 10 thn'
+            WHEN mk.ThnMasaKerja BETWEEN 11 AND 15 THEN '11 - 15 thn'
+            WHEN mk.ThnMasaKerja BETWEEN 16 AND 20 THEN '16 - 20 thn'
+            WHEN mk.ThnMasaKerja BETWEEN 21 AND 25 THEN '21 - 25 thn'
+            ELSE '> 25 thn'
+        END AS label,
+        COUNT(tp.IdPegawai) as total
     FROM tmst_pegawai tp
+    /* PENTING: Pakai LEFT JOIN ke MK dan Struktur biar data 44rb nggak kesaring */
     LEFT JOIN mk ON tp.IdPegawai = mk.IdPegawai
     LEFT JOIN tmst_struktur_organisasi tso ON tp.IdStrukturOrganisasi = tso.IdRefStrukturOrganisasi
-    WHERE tp.statusPegawai IN (1,2,3,5,6,9,14,15)
+    
+    /* Samain persis filter StatusPegawai sama DBeaver lo */
+    WHERE tp.StatusPegawai IN (1,2,3,5,6,9,14,15)
     " . ($filterSatker ? " AND tso.IdSatker = :satker " : "") . "
+    
     GROUP BY label
+    HAVING label IS NOT NULL
+    /* Urutan sesuai request lo */
+    ORDER BY FIELD(label, '0 - 5 thn', '6 - 10 thn', '11 - 15 thn', '16 - 20 thn', '21 - 25 thn', '> 25 thn')
 ";
 
 $params = $filterSatker ? ['satker' => $filterSatker] : [];

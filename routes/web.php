@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\PegawaiController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\PensiunController;
 
 /*
 |--------------------------------------------------------------------------
@@ -29,6 +30,11 @@ Route::prefix('pegawai')->group(function () {
     Route::put('/update/{id}', [PegawaiController::class, 'update'])->name('pegawai.update');
 });
 
+// Page Baru: Top 5
+Route::get('/top-pensiun', [PensiunController::class, 'topPensiun'])->name('pensiun.top');
+
+// Page Lama: Tabel Detail (Nanti di-hide dari Sidebar/Navbar)
+Route::get('/prediksi-pensiun', [PensiunController::class, 'index'])->name('pensiun.index');
 /*
 |--------------------------------------------------------------------------
 | Auth Routes (Opsional / Tetap ada jika sewaktu-waktu dibutuhkan)

@@ -81,6 +81,13 @@
                         <span>📈</span> <span class="ml-3">Performance SKP</span>
                     </a>
                 </li>
+                {{-- MENU BARU: PREDIKSI PENSIUN --}}
+                <li>
+                    <a href="{{ route('pensiun.index') }}" 
+                       class="flex items-center px-8 py-3.5 rounded-2xl transition-all text-sm font-black {{ Request::routeIs('pensiun.*') ? 'bg-emerald-600 text-white shadow-xl shadow-emerald-900/50' : 'text-slate-400 hover:text-white hover:bg-slate-800' }}">
+                        <span>⏳</span> <span class="ml-3">Prediksi Pensiun</span>
+                    </a>
+                </li>
                 <li>
                     <a href="{{ route('pegawai.index') }}" 
                        class="flex items-center px-8 py-3.5 rounded-2xl transition-all text-sm font-black {{ Request::routeIs('pegawai.*') ? 'bg-emerald-600 text-white shadow-xl shadow-emerald-900/50' : 'text-slate-400 hover:text-white hover:bg-slate-800' }}">
