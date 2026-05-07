@@ -81,11 +81,11 @@
                         <span>📈</span> <span class="ml-3">Performance SKP</span>
                     </a>
                 </li>
-                {{-- MENU BARU: PREDIKSI PENSIUN --}}
+                {{-- MENU BARU: TOP SEBARAN PENSIUN (MENGGANTIKAN PREDIKSI PENSIUN) --}}
                 <li>
-                    <a href="{{ route('pensiun.index') }}" 
+                    <a href="{{ route('pensiun.top') }}" 
                        class="flex items-center px-8 py-3.5 rounded-2xl transition-all text-sm font-black {{ Request::routeIs('pensiun.*') ? 'bg-emerald-600 text-white shadow-xl shadow-emerald-900/50' : 'text-slate-400 hover:text-white hover:bg-slate-800' }}">
-                        <span>⏳</span> <span class="ml-3">Prediksi Pensiun</span>
+                        <span>📊</span> <span class="ml-3">Top Sebaran Pensiun</span>
                     </a>
                 </li>
                 <li>

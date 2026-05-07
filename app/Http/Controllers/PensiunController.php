@@ -9,8 +9,8 @@ use Carbon\Carbon;
 class PensiunController extends Controller
 {
     /**
-     * Page Utama Baru: Menampilkan Top 5 Satker & Provinsi dengan jumlah pensiun terbanyak.
-     * Periode: Tahun Ini, 3 Tahun Lagi, dan 5 Tahun Lagi.
+     * Page Utama: Menampilkan Top 5 Satker dengan jumlah pensiun terbanyak.
+     * Mendukung preview cepat via Modal AJAX.
      */
     public function topPensiun()
     {
@@ -18,54 +18,92 @@ class PensiunController extends Controller
         $tahun3   = $tahunIni + 3;
         $tahun5   = $tahunIni + 5;
 
-        // Helper function untuk query Top 5 per tahun target
         $getTop5 = function($tahun) {
             return DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
                 ->leftJoin('tref_jabatan as tj', 'tp.IdJabatan', '=', 'tj.IdNamaJabatan')
                 ->leftJoin('tmst_struktur_organisasi as tso', 'tp.IdStrukturOrganisasi', '=', 'tso.IdRefStrukturOrganisasi')
                 ->leftJoin('tmst_satker as ts', 'tso.IdSatker', '=', 'ts.IdSatker')
                 ->select(
-                    'ts.NamaSatker',
-                    'ts.NamaProvinsi',
+                    'ts.IdSatker', 
+                    'ts.NamaSatker', 
                     DB::raw('COUNT(tp.IdPegawai) as total')
                 )
                 ->whereNotIn('tp.StatusPegawai', [4, 7, 8, 10, 11, 12, 13, 999])
                 ->whereRaw("YEAR(DATE_ADD(tp.TanggalLahir, INTERVAL tj.UsiaPensiunJabatan YEAR)) = ?", [$tahun])
-                ->groupBy('ts.NamaSatker', 'ts.NamaProvinsi')
+                ->groupBy('ts.IdSatker', 'ts.NamaSatker')
                 ->orderBy('total', 'desc')
                 ->limit(5)
                 ->get();
         };
 
+        // Query untuk Chart Sebaran Kelompok Jabatan (Tahun Ini)
+        $statsJabatan = DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
+            ->leftJoin('tref_jabatan as tj', 'tp.IdJabatan', '=', 'tj.IdNamaJabatan')
+            ->leftJoin('tref_kelompok_jabatan as tkj', 'tj.IdKelompokJabatan', '=', 'tkj.IdKelompokJabatan')
+            ->select('tkj.NamaKelompokJabatan as label', DB::raw('COUNT(tp.IdPegawai) as jumlah'))
+            ->whereNotNull('tkj.NamaKelompokJabatan')
+            ->whereNotIn('tp.StatusPegawai', [4, 7, 8, 10, 11, 12, 13, 999])
+            ->whereRaw("YEAR(DATE_ADD(tp.TanggalLahir, INTERVAL tj.UsiaPensiunJabatan YEAR)) = ?", [$tahunIni])
+            ->groupBy('label')->orderBy('jumlah', 'desc')->get();
+
         return view('pegawai.top_pensiun', [
-            'tahun_ini'   => $tahunIni,
-            'tahun_3'     => $tahun3,
-            'tahun_5'     => $tahun5,
-            'top_ini'     => $getTop5($tahunIni),
-            'top_3'       => $getTop5($tahun3),
-            'top_5'       => $getTop5($tahun5),
+            'tahun_ini'    => $tahunIni, 
+            'tahun_3'      => $tahun3, 
+            'tahun_5'      => $tahun5,
+            'top_ini'      => $getTop5($tahunIni), 
+            'top_3'        => $getTop5($tahun3), 
+            'top_5'        => $getTop5($tahun5),
+            'stats_labels' => $statsJabatan->pluck('label'),
+            'stats_values' => $statsJabatan->pluck('jumlah')
         ]);
     }
 
     /**
-     * Page Detail: Menampilkan daftar rincian pegawai pensiun (Link dari Notifikasi).
+     * AJAX Method: Mengambil data rincian pegawai untuk Modal Pop-up di halaman Top 5.
+     * Agar user bisa melihat detail tanpa pindah page.
+     */
+    public function getDetailSatker(Request $request)
+    {
+        $idSatker = $request->input('id');
+        $tahun = $request->input('tahun');
+
+        $data = DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
+            ->leftJoin('tref_jabatan as tj', 'tp.IdJabatan', '=', 'tj.IdNamaJabatan')
+            ->leftJoin('tmst_struktur_organisasi as tso', 'tp.IdStrukturOrganisasi', '=', 'tso.IdRefStrukturOrganisasi')
+            ->select(
+                'tp.NamaLengkap',
+                'tp.NIPBaru',
+                'tj.NamaJabatan',
+                DB::raw("DATE_FORMAT(DATE_ADD(tp.TanggalLahir, INTERVAL tj.UsiaPensiunJabatan YEAR), '%d-%m-%Y') as TglPensiun")
+            )
+            ->where('tso.IdSatker', $idSatker)
+            ->whereNotIn('tp.StatusPegawai', [4, 7, 8, 10, 11, 12, 13, 999])
+            ->whereRaw("YEAR(DATE_ADD(tp.TanggalLahir, INTERVAL tj.UsiaPensiunJabatan YEAR)) = ?", [$tahun])
+            ->orderBy('TglPensiun', 'asc')
+            ->get();
+
+        return response()->json($data);
+    }
+
+    /**
+     * Page Detail: Menampilkan rincian individu (Halaman Tabel Lengkap).
      */
     public function index(Request $request)
     {
-        // Menangkap input filter dari user
-        $filterSatker = $request->input('satker');
-        $filterSearch = $request->input('search');
-        $tahunTarget  = $request->input('tahun_target', date('Y')); 
+        $filterSatker  = $request->input('satker');
+        $filterSearch  = $request->input('search');
+        $filterJabatan = $request->input('jabatan'); 
+        $tahunTarget   = $request->input('tahun_target', date('Y')); 
 
-        // List Satker untuk dropdown filter
         $listSatker = DB::connection('mysql_eksternal')->table('tmst_satker')
             ->select('IdSatker', 'NamaSatker')
             ->orderBy('NamaSatker', 'asc')
             ->get();
 
-        // --- QUERY 1: DATA TABEL PEGAWAI ---
+        // --- QUERY DATA TABEL PEGAWAI ---
         $query = DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
             ->leftJoin('tref_jabatan as tj', 'tp.IdJabatan', '=', 'tj.IdNamaJabatan')
+            ->leftJoin('tref_kelompok_jabatan as tkj', 'tj.IdKelompokJabatan', '=', 'tkj.IdKelompokJabatan') 
             ->leftJoin('tmst_struktur_organisasi as tso', 'tp.IdStrukturOrganisasi', '=', 'tso.IdRefStrukturOrganisasi')
             ->leftJoin('tmst_satker as ts', 'tso.IdSatker', '=', 'ts.IdSatker')
             ->select(
@@ -80,6 +118,10 @@ class PensiunController extends Controller
             ->whereNotIn('tp.StatusPegawai', [4, 7, 8, 10, 11, 12, 13, 999])
             ->whereRaw("YEAR(DATE_ADD(tp.TanggalLahir, INTERVAL tj.UsiaPensiunJabatan YEAR)) = ?", [$tahunTarget]);
 
+        if ($filterJabatan) {
+            $query->where('tkj.NamaKelompokJabatan', $filterJabatan);
+        }
+
         if ($filterSearch) {
             $query->where(function($q) use ($filterSearch) {
                 $q->where('tp.NamaLengkap', 'like', "%{$filterSearch}%")
@@ -93,7 +135,7 @@ class PensiunController extends Controller
 
         $dataPensiun = $query->orderBy('TanggalPensiun', 'asc')->paginate(20)->withQueryString();
 
-        // --- QUERY 2: STATISTIK KELOMPOK JABATAN ---
+        // --- QUERY STATISTIK (Untuk Chart di bawah tabel) ---
         $statsQuery = DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
             ->leftJoin('tref_jabatan as tj', 'tp.IdJabatan', '=', 'tj.IdNamaJabatan')
             ->leftJoin('tref_kelompok_jabatan as tkj', 'tj.IdKelompokJabatan', '=', 'tkj.IdKelompokJabatan')

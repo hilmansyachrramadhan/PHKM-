@@ -33,6 +33,9 @@ Route::prefix('pegawai')->group(function () {
 // Page Baru: Top 5
 Route::get('/top-pensiun', [PensiunController::class, 'topPensiun'])->name('pensiun.top');
 
+//route AJAX untuk detail pensiun per satker (dipanggil dari Modal)
+Route::get('/get-pensiun-detail', [PensiunController::class, 'getDetailSatker'])->name('pensiun.ajax');
+
 // Page Lama: Tabel Detail (Nanti di-hide dari Sidebar/Navbar)
 Route::get('/prediksi-pensiun', [PensiunController::class, 'index'])->name('pensiun.index');
 /*
