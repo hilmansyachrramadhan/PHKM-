@@ -1,10 +1,10 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\PegawaiController;
-use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\PensiunController;
+use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
@@ -33,7 +33,7 @@ Route::prefix('pegawai')->group(function () {
 // Page Baru: Top 5
 Route::get('/top-pensiun', [PensiunController::class, 'topPensiun'])->name('pensiun.top');
 
-//route AJAX untuk detail pensiun per satker (dipanggil dari Modal)
+// route AJAX untuk detail pensiun per satker (dipanggil dari Modal)
 Route::get('/get-pensiun-detail', [PensiunController::class, 'getDetailSatker'])->name('pensiun.ajax');
 
 // Page Lama: Tabel Detail (Nanti di-hide dari Sidebar/Navbar)

@@ -10,16 +10,16 @@ return new class extends Migration
      * Run the migrations.
      */
     public function up(): void
-{
-    Schema::create('pegawais', function (Blueprint $table) {
-        $table->id();
-        $table->string('nama');
-        $table->string('nip')->unique();
-        $table->string('jabatan');
-        $table->enum('status', ['Aktif', 'Cuti', 'Non-Aktif'])->default('Aktif');
-        $table->timestamps();
-    });
-}
+    {
+        Schema::create('pegawais', function (Blueprint $table) {
+            $table->id();
+            $table->string('nama');
+            $table->string('nip')->unique();
+            $table->string('jabatan');
+            $table->enum('status', ['Aktif', 'Cuti', 'Non-Aktif'])->default('Aktif');
+            $table->timestamps();
+        });
+    }
 
     /**
      * Reverse the migrations.

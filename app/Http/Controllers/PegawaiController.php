@@ -2,48 +2,56 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\Pegawai;
+use Illuminate\Http\Request;
 
 class PegawaiController extends Controller
 {
-    public function index() {
+    public function index()
+    {
         $pegawai = Pegawai::all();
+
         return view('pegawai.index', compact('pegawai'));
     }
 
     // Menampilkan halaman form
-    public function create() {
+    public function create()
+    {
         return view('pegawai.create');
     }
-public function destroy($id) {
-    $pegawai = Pegawai::find($id);
-    $pegawai->delete();
 
-    return redirect('/pegawai')->with('success', 'Data pegawai berhasil dihapus!');
-}
+    public function destroy($id)
+    {
+        $pegawai = Pegawai::find($id);
+        $pegawai->delete();
 
-public function edit($id)
-{
-    $p = Pegawai::findOrFail($id);
-    return view('pegawai.edit', compact('p'));
-}
+        return redirect('/pegawai')->with('success', 'Data pegawai berhasil dihapus!');
+    }
 
-public function update(Request $request, $id)
-{
-    $request->validate([
-        'nama' => 'required',
-        'nip' => 'required',
-        'jabatan' => 'required',
-    ]);
+    public function edit($id)
+    {
+        $p = Pegawai::findOrFail($id);
 
-    $p = Pegawai::findOrFail($id);
-    $p->update($request->all());
+        return view('pegawai.edit', compact('p'));
+    }
 
-    return redirect('/pegawai')->with('success', 'Data pegawai berhasil diubah!');
-}
+    public function update(Request $request, $id)
+    {
+        $request->validate([
+            'nama' => 'required',
+            'nip' => 'required',
+            'jabatan' => 'required',
+        ]);
+
+        $p = Pegawai::findOrFail($id);
+        $p->update($request->all());
+
+        return redirect('/pegawai')->with('success', 'Data pegawai berhasil diubah!');
+    }
+
     // Menyimpan data ke database
-    public function store(Request $request) {
+    public function store(Request $request)
+    {
         $request->validate([
             'nama' => 'required',
             'nip' => 'required|unique:pegawais',
