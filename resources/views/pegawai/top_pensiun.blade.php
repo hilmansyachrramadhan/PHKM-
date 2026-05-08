@@ -95,6 +95,7 @@
                     <table class="w-full">
                         <thead class="sticky top-0 bg-white border-b-2 border-slate-50">
                             <tr class="text-[10px] font-black text-slate-400 uppercase tracking-widest text-left">
+                                <th class="pb-4">No</th>
                                 <th class="pb-4">Identitas Pegawai</th>
                                 <th class="pb-4">Jabatan</th>
                                 <th class="pb-4 text-center">TMT Pensiun</th>
@@ -113,7 +114,7 @@
 function showDetail(id, nama, tahun) {
     $('#modalTitle').text(nama);
     $('#modalSubTitle').text('Prediksi Pensiun Tahun ' + tahun);
-    $('#modalBody').html('<tr><td colspan="3" class="py-20 text-center font-black text-slate-300 animate-pulse uppercase tracking-widest">Memuat Data...</td></tr>');
+    $('#modalBody').html('<tr><td colspan="4" class="py-20 text-center font-black text-slate-300 animate-pulse uppercase tracking-widest">Memuat Data...</td></tr>');
     $('#modalDetail').removeClass('hidden');
     $('body').addClass('overflow-hidden'); // Disable scroll body
 
@@ -124,9 +125,10 @@ function showDetail(id, nama, tahun) {
         success: function(data) {
             let html = '';
             if(data.length > 0) {
-                data.forEach(item => {
+                data.forEach((item, index) => {
                     html += `
                         <tr class="hover:bg-slate-50 transition-colors">
+                            <td class="py-4 text-[11px] font-bold text-slate-400">${index + 1}</td>
                             <td class="py-4">
                                 <div class="font-black text-slate-800 text-[13px] uppercase tracking-tight">${item.NamaLengkap}</div>
                                 <div class="text-[10px] text-slate-400 font-bold tracking-wider">${item.NIPBaru}</div>
@@ -140,7 +142,7 @@ function showDetail(id, nama, tahun) {
                         </tr>`;
                 });
             } else {
-                html = '<tr><td colspan="3" class="py-20 text-center text-slate-300 font-bold italic">Tidak ada data ditemukan</td></tr>';
+                html = '<tr><td colspan="4" class="py-20 text-center text-slate-300 font-bold italic">Tidak ada data ditemukan</td></tr>';
             }
             $('#modalBody').html(html);
         }

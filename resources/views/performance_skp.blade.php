@@ -9,9 +9,18 @@
 
 <style>
     .select2-container--default .select2-selection--single {
-        border-radius: 20px !important; border: 1px solid #e2e8f0 !important; height: 50px !important; padding: 10px !important; background: #f8fafc !important; font-weight: 700 !important; color: #334155 !important;
+        border-radius: 20px !important;
+        border: 1px solid #e2e8f0 !important;
+        height: 50px !important;
+        padding: 10px !important;
+        background: #f8fafc !important;
+        font-weight: 700 !important;
+        color: #334155 !important;
     }
-    .select2-container--default .select2-selection--single .select2-selection__arrow { height: 48px !important; }
+
+    .select2-container--default .select2-selection--single .select2-selection__arrow {
+        height: 48px !important;
+    }
 </style>
 
 <div class="mb-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -29,7 +38,7 @@
             <select name="satker" id="selectSatker" class="w-full">
                 <option value="">-- Seluruh Satuan Kerja --</option>
                 @foreach($list_satker as $s)
-                    <option value="{{ $s->IdSatker }}" {{ $selected_satker == $s->IdSatker ? 'selected' : '' }}>{{ $s->NamaSatker }}</option>
+                <option value="{{ $s->IdSatker }}" {{ $selected_satker == $s->IdSatker ? 'selected' : '' }}>{{ $s->NamaSatker }}</option>
                 @endforeach
             </select>
         </div>
@@ -45,7 +54,7 @@
         </div>
         <div class="md:col-span-1 flex justify-center">
             @if($selected_satker || $selected_tahun)
-                <a href="{{ route('performance') }}" class="h-[50px] w-full flex items-center justify-center bg-slate-100 text-slate-500 rounded-2xl hover:bg-slate-200 transition-all shadow-sm" title="Reset">✕</a>
+            <a href="{{ route('performance') }}" class="h-[50px] w-full flex items-center justify-center bg-slate-100 text-slate-500 rounded-2xl hover:bg-slate-200 transition-all shadow-sm" title="Reset">✕</a>
             @endif
         </div>
     </form>
@@ -68,22 +77,39 @@
 
 {{-- Charts Container --}}
 <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-10">
-    {{-- Chart Predikat --}}
-    <div class="bg-white p-8 rounded-[32px] border border-slate-100 shadow-sm transition-all hover:shadow-md">
-        {{-- Judul manual (h4) sudah dihapus agar tidak double --}}
-        <div class="h-[480px] pt-4"><canvas id="chartSkpPredikat"></canvas></div>
-    </div>
-    
     {{-- Chart Rating Perilaku --}}
     <div class="bg-white p-8 rounded-[32px] border border-slate-100 shadow-sm transition-all hover:shadow-md">
         {{-- Judul manual (h4) sudah dihapus agar tidak double --}}
         <div class="h-[480px] pt-4"><canvas id="chartSkpHasil"></canvas></div>
     </div>
+
+    {{-- Chart Predikat --}}
+    <div class="bg-white p-8 rounded-[32px] border border-slate-100 shadow-sm transition-all hover:shadow-md">
+        {{-- Judul manual (h4) sudah dihapus agar tidak double --}}
+        <div class="h-[480px] pt-4"><canvas id="chartSkpPerilaku"></canvas></div>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 md:grid-cols-1 gap-8 mb-10">
+    {{-- Chart Predikat --}}
+    <div class="bg-white p-8 rounded-[32px] border border-slate-100 shadow-sm transition-all hover:shadow-md">
+        {{-- Judul manual (h4) sudah dihapus agar tidak double --}}
+        <div class="h-[480px] pt-4"><canvas id="chartSkpPredikat"></canvas></div>
+    </div>
 </div>
 
 <script>
-    const palettePredikat = { emerald: '#10b981', indigo: '#4f46e5', amber: '#f59e0b', red: '#ef4444' };
-    const paletteRating = { violet: '#8b5cf6', deepIndigo: '#6366f1', slate: '#94a3b8' };
+    const palettePredikat = {
+        emerald: '#10b981',
+        indigo: '#4f46e5',
+        amber: '#f59e0b',
+        red: '#ef4444'
+    };
+    const paletteRating = {
+        violet: '#8b5cf6',
+        deepIndigo: '#6366f1',
+        slate: '#94a3b8'
+    };
 
     Chart.register(ChartDataLabels);
     Chart.defaults.font.family = "'Plus Jakarta Sans', sans-serif";
@@ -91,52 +117,84 @@
     Chart.defaults.color = '#64748b';
 
     $(document).ready(function() {
-        $('#selectSatker').select2({ width: '100%' });
-        $('#selectSatker').on('change', function() { if($(this).val() !== undefined) $('#filterForm').submit(); });
+        $('#selectSatker').select2({
+            width: '100%'
+        });
+        $('#selectSatker').on('change', function() {
+            if ($(this).val() !== undefined) $('#filterForm').submit();
+        });
     });
 
     const selectedTahun = @json($selected_tahun);
     const tahunLabels = selectedTahun ? [selectedTahun] : ['2022', '2023', '2024', '2025'];
-    const skpRaw = @json($skp_predikat);
+    const skpPredikat = @json($skp_predikat);
     const hasilRaw = @json($skp_hasil);
+    const skpPerilaku = @json($skp_perilaku);
 
     // Common configurations for title and legend to ensure consistency
     const commonPlugins = (titleText) => ({
         title: {
             display: true,
             text: titleText,
-            font: { size: 22, weight: '900' },
-            padding: { bottom: 35 },
+            font: {
+                size: 22,
+                weight: '900'
+            },
+            padding: {
+                bottom: 35
+            },
             color: '#0f172a'
         },
-        datalabels: { 
-            anchor: 'end', 
-            align: 'top', 
-            font: { size: 12, weight: '900' }, 
-            color: '#1e293b' 
+        datalabels: {
+            anchor: 'end',
+            align: 'top',
+            font: {
+                size: 12,
+                weight: '900'
+            },
+            color: '#1e293b'
         },
-        legend: { 
-            position: 'bottom', 
-            labels: { 
-                usePointStyle: true, 
+        legend: {
+            position: 'bottom',
+            labels: {
+                usePointStyle: true,
                 padding: 30,
-                font: { size: 16, weight: '800' },
+                font: {
+                    size: 16,
+                    weight: '800'
+                },
                 color: '#334155'
-            } 
+            }
         }
     });
 
-    const commonScales = { 
-        y: { 
-            beginAtZero: true, 
-            grace: '20%', 
-            grid: { borderDash: [5, 5] }, 
-            ticks: { font: { size: 14, weight: 'bold' }, color: '#475569' } 
-        }, 
-        x: { 
-            grid: { display: false }, 
-            ticks: { font: { size: 16, weight: '900' }, color: '#1e293b' } 
-        } 
+    const commonScales = {
+        y: {
+            beginAtZero: true,
+            grace: '20%',
+            grid: {
+                borderDash: [5, 5]
+            },
+            ticks: {
+                font: {
+                    size: 14,
+                    weight: 'bold'
+                },
+                color: '#475569'
+            }
+        },
+        x: {
+            grid: {
+                display: false
+            },
+            ticks: {
+                font: {
+                    size: 16,
+                    weight: '900'
+                },
+                color: '#1e293b'
+            }
+        }
     };
 
     // 1. Chart Predikat Kinerja
@@ -144,11 +202,38 @@
         type: 'bar',
         data: {
             labels: tahunLabels,
-            datasets: [
-                { label: 'Sangat Baik', data: tahunLabels.map(t => (skpRaw.find(x => x.TahunSKP == t && x.PredikatKinerjaPegawai == 'Sangat Baik') || {total:0}).total), backgroundColor: palettePredikat.emerald, borderRadius: 8 },
-                { label: 'Baik', data: tahunLabels.map(t => (skpRaw.find(x => x.TahunSKP == t && x.PredikatKinerjaPegawai == 'Baik') || {total:0}).total), backgroundColor: palettePredikat.indigo, borderRadius: 8 },
-                { label: 'Butuh Perbaikan', data: tahunLabels.map(t => (skpRaw.find(x => x.TahunSKP == t && x.PredikatKinerjaPegawai == 'Butuh Perbaikan') || {total:0}).total), backgroundColor: palettePredikat.amber, borderRadius: 8 },
-                { label: 'Kurang', data: tahunLabels.map(t => (skpRaw.find(x => x.TahunSKP == t && (x.PredikatKinerjaPegawai == 'Kurang' || x.PredikatKinerjaPegawai == 'Kurang (Misconduct)')) || {total:0}).total), backgroundColor: palettePredikat.red, borderRadius: 8 }
+            datasets: [{
+                    label: 'Sangat Baik',
+                    data: tahunLabels.map(t => (skpPredikat.find(x => x.TahunSKP == t && x.PredikatKinerjaPegawai == 'Sangat Baik') || {
+                        total: 0
+                    }).total),
+                    backgroundColor: palettePredikat.emerald,
+                    borderRadius: 8
+                },
+                {
+                    label: 'Baik',
+                    data: tahunLabels.map(t => (skpPredikat.find(x => x.TahunSKP == t && x.PredikatKinerjaPegawai == 'Baik') || {
+                        total: 0
+                    }).total),
+                    backgroundColor: palettePredikat.indigo,
+                    borderRadius: 8
+                },
+                {
+                    label: 'Butuh Perbaikan',
+                    data: tahunLabels.map(t => (skpPredikat.find(x => x.TahunSKP == t && x.PredikatKinerjaPegawai == 'Butuh Perbaikan') || {
+                        total: 0
+                    }).total),
+                    backgroundColor: palettePredikat.amber,
+                    borderRadius: 8
+                },
+                {
+                    label: 'Kurang',
+                    data: tahunLabels.map(t => (skpPredikat.find(x => x.TahunSKP == t && (x.PredikatKinerjaPegawai == 'Kurang' || x.PredikatKinerjaPegawai == 'Kurang (Misconduct)')) || {
+                        total: 0
+                    }).total),
+                    backgroundColor: palettePredikat.red,
+                    borderRadius: 8
+                }
             ]
         },
         options: {
@@ -163,10 +248,68 @@
         type: 'bar',
         data: {
             labels: tahunLabels,
-            datasets: [
-                { label: 'Diatas Ekspektasi', data: tahunLabels.map(t => (hasilRaw.find(x => x.TahunSKP == t && x.RatingPerilakuKerja == 'Diatas Ekspektasi') || {total:0}).total), backgroundColor: paletteRating.violet, borderRadius: 8 },
-                { label: 'Sesuai Ekspektasi', data: tahunLabels.map(t => (hasilRaw.find(x => x.TahunSKP == t && x.RatingPerilakuKerja == 'Sesuai Ekspektasi') || {total:0}).total), backgroundColor: paletteRating.deepIndigo, borderRadius: 8 },
-                { label: 'Dibawah Ekspektasi', data: tahunLabels.map(t => (hasilRaw.find(x => x.TahunSKP == t && x.RatingPerilakuKerja == 'Dibawah Ekspektasi') || {total:0}).total), backgroundColor: paletteRating.slate, borderRadius: 8 }
+            datasets: [{
+                    label: 'Diatas Ekspektasi',
+                    data: tahunLabels.map(t => (hasilRaw.find(x => x.TahunSKP == t && x.RatingHasilKerja == 'Diatas Ekspektasi') || {
+                        total: 0
+                    }).total),
+                    backgroundColor: paletteRating.violet,
+                    borderRadius: 8
+                },
+                {
+                    label: 'Sesuai Ekspektasi',
+                    data: tahunLabels.map(t => (hasilRaw.find(x => x.TahunSKP == t && x.RatingHasilKerja == 'Sesuai Ekspektasi') || {
+                        total: 0
+                    }).total),
+                    backgroundColor: paletteRating.deepIndigo,
+                    borderRadius: 8
+                },
+                {
+                    label: 'Dibawah Ekspektasi',
+                    data: tahunLabels.map(t => (hasilRaw.find(x => x.TahunSKP == t && x.RatingHasilKerja == 'Dibawah Ekspektasi') || {
+                        total: 0
+                    }).total),
+                    backgroundColor: paletteRating.slate,
+                    borderRadius: 8
+                }
+            ]
+        },
+        options: {
+            maintainAspectRatio: false,
+            plugins: commonPlugins('RATING HASIL KERJA'),
+            scales: commonScales
+        }
+    });
+
+    // 2. Chart Rating Perilaku Kerja
+    new Chart(document.getElementById('chartSkpPerilaku'), {
+        type: 'bar',
+        data: {
+            labels: tahunLabels,
+            datasets: [{
+                    label: 'Diatas Ekspektasi',
+                    data: tahunLabels.map(t => (skpPerilaku.find(x => x.TahunSKP == t && x.RatingPerilakuKerja == 'Diatas Ekspektasi') || {
+                        total: 0
+                    }).total),
+                    backgroundColor: paletteRating.violet,
+                    borderRadius: 8
+                },
+                {
+                    label: 'Sesuai Ekspektasi',
+                    data: tahunLabels.map(t => (skpPerilaku.find(x => x.TahunSKP == t && x.RatingPerilakuKerja == 'Sesuai Ekspektasi') || {
+                        total: 0
+                    }).total),
+                    backgroundColor: paletteRating.deepIndigo,
+                    borderRadius: 8
+                },
+                {
+                    label: 'Dibawah Ekspektasi',
+                    data: tahunLabels.map(t => (skpPerilaku.find(x => x.TahunSKP == t && x.RatingPerilakuKerja == 'Dibawah Ekspektasi') || {
+                        total: 0
+                    }).total),
+                    backgroundColor: paletteRating.slate,
+                    borderRadius: 8
+                }
             ]
         },
         options: {

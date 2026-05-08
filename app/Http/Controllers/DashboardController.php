@@ -2,24 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Pegawai;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use App\Models\Pegawai;
 
 class DashboardController extends Controller
 {
-    public function index(Request $request) 
+    public function index(Request $request)
     {
         $filterSatker = $request->input('satker');
-        $filterJenis = $request->input('jenis'); 
+        $filterJenis = $request->input('jenis');
 
-        $internal = [
-            'total_pegawai' => Pegawai::count(),
-            'hadir_hari_ini' => Pegawai::where('status', 'Aktif')->count(),
-            'izin_cuti' => Pegawai::where('status', 'Cuti')->count(),
-            'non_aktif' => Pegawai::where('status', 'Non-Aktif')->count(),
-        ];
-        ////aaaa
         try {
             $listSatker = DB::connection('mysql_eksternal')->table('tmst_satker')
                 ->select('IdSatker', 'NamaSatker')
@@ -31,12 +24,13 @@ class DashboardController extends Controller
                 ->count();
 
             // --- 1. QUERY INSIGHT CENTER (STATIS NASIONAL) ---
-            
+
             // Sebaran Wilayah Kerja (Statis)
             $sebaranPulau = DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
                 ->join('tmst_struktur_organisasi as tso', 'tp.IdStrukturOrganisasi', '=', 'tso.IdRefStrukturOrganisasi')
                 ->join('tmst_satker as ts', 'tso.IdSatker', '=', 'ts.IdSatker')
-                ->select(DB::raw("
+                ->select(
+                    DB::raw("
                     CASE 
                         WHEN ts.IdPulau IN ('1') THEN 'Sumatra'
                         WHEN ts.IdPulau IN ('2') THEN 'Jawa'
@@ -53,45 +47,19 @@ class DashboardController extends Controller
                 ->orderBy('total', 'desc')
                 ->get();
 
-            // Sebaran Generasi (Statis Nasional)
-            $statistikGenerasi = DB::connection('mysql_eksternal')->table('tmst_pegawai')
-                ->select(DB::raw("
-                    CASE 
-                        WHEN YEAR(TanggalLahir) BETWEEN 1997 AND 2012 THEN 'Generasi Z'
-                        WHEN YEAR(TanggalLahir) BETWEEN 1981 AND 1996 THEN 'Milenial/Gen Y'
-                        WHEN YEAR(TanggalLahir) BETWEEN 1965 AND 1980 THEN 'Generasi X'
-                        WHEN YEAR(TanggalLahir) BETWEEN 1946 AND 1964 THEN 'Baby Boomers'
-                        ELSE 'Lainnya'
-                    END as label_generasi"),
-                    DB::raw('count(*) as total')
+            // Sebaran Wilayah Kerja (Statis)
+            $sebaranPusatKantor = DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
+                ->join('tmst_struktur_organisasi as tso', 'tp.IdStrukturOrganisasi', '=', 'tso.IdRefStrukturOrganisasi')
+                ->join('tref_lokasi as tl', 'tso.LokasiStrukturOrganisasi', '=', 'tl.IdLokasi')
+                ->select(
+                    DB::raw('count(tp.IdPegawai) as total'),
+                    'tl.NamaLokasi'
                 )
-                ->whereIn('StatusPegawai', [1, 2, 3, 5, 6, 9, 14, 15])
-                ->whereNotNull('TanggalLahir')
-                ->where('TanggalLahir', '!=', '0000-00-00')
-                ->groupBy('label_generasi')
+                ->whereIn('tp.StatusPegawai', [1, 2, 3, 5, 6, 9, 14, 15])
+                ->groupBy('tl.NamaLokasi')
+                ->orderBy('tl.NamaLokasi', 'desc')
                 ->get();
 
-            // --- TAMBAHAN: JENIS PEGAWAI TOTAL (STATIS NASIONAL TANPA LAINNYA) ---
-            $statistikJenisTotal = DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
-                ->join('tref_jenis_pegawai as tjp', 'tp.JenisPegawai', '=', 'tjp.IdJenisPegawai')
-                ->select(DB::raw("
-                    CASE 
-                        WHEN LOWER(tjp.NamaJenisPegawai) LIKE '%pns%' THEN 'PNS'
-                        WHEN LOWER(tjp.NamaJenisPegawai) LIKE '%pppk%' THEN 'PPPK'
-                        WHEN LOWER(tjp.NamaJenisPegawai) LIKE '%militer%' OR LOWER(tjp.NamaJenisPegawai) LIKE '%tni%' THEN 'TNI'
-                        WHEN LOWER(tjp.NamaJenisPegawai) LIKE '%polri%' THEN 'POLRI'
-                        ELSE 'Lainnya'
-                    END as kelompok_jenis"), 
-                    DB::raw('count(tp.IdPegawai) as total')
-                )
-                ->whereIn('tp.StatusPegawai', [1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15, 17, 999])
-                ->groupBy('kelompok_jenis')
-                ->get()
-                ->filter(fn($item) => $item->kelompok_jenis !== 'Lainnya')
-                ->values();
-
-
-            // --- 2. BASE QUERY UNTUK DATA DINAMIS (IKUT FILTER SATKER) ---
             $query = DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
                 ->leftJoin('tmst_struktur_organisasi as tso_base', 'tp.IdStrukturOrganisasi', '=', 'tso_base.IdRefStrukturOrganisasi')
                 ->leftJoin('tmst_satker as ts_base', 'tso_base.IdSatker', '=', 'ts_base.IdSatker')
@@ -101,14 +69,67 @@ class DashboardController extends Controller
                 $query->where('ts_base.IdSatker', $filterSatker);
             }
 
+            // Sebaran Generasi (Statis Nasional)
+            $statistikGenerasi = (clone $query)
+                ->select(
+                    DB::raw("
+                        CASE 
+                            WHEN YEAR(tp.TanggalLahir) >= 2013 THEN 'Gen Alpha (2013-Sekarang)'
+                            WHEN YEAR(tp.TanggalLahir) BETWEEN 1997 AND 2012 THEN 'Gen Z (1997-2012)'
+                            WHEN YEAR(tp.TanggalLahir) BETWEEN 1981 AND 1996 THEN 'Gen Y/Milenial (1981-1996)'
+                            WHEN YEAR(tp.TanggalLahir) BETWEEN 1965 AND 1980 THEN 'Gen X (1965-1980)'
+                            WHEN YEAR(tp.TanggalLahir) BETWEEN 1946 AND 1964 THEN 'Baby Boomers (1946-1964)'
+                            ELSE 'Lainnya'
+                        END as label_generasi
+                    "),
+                    DB::raw('count(*) as total')
+                )
+                ->whereIn('tp.StatusPegawai', [1, 2, 3, 5, 6, 9, 14, 15])
+                ->whereNotNull('tp.TanggalLahir')
+                ->where('tp.TanggalLahir', '!=', '0000-00-00')
+                ->groupBy('label_generasi')
+                ->get();
+
+            // --- TAMBAHAN: JENIS PEGAWAI TOTAL (STATIS NASIONAL TANPA LAINNYA) ---
+            $statistikJenisTotal = (clone $query)
+                ->join('tref_jenis_pegawai as tjp', 'tp.JenisPegawai', '=', 'tjp.IdJenisPegawai')
+                ->select(
+                    DB::raw("
+                            CASE 
+                                WHEN LOWER(tjp.NamaJenisPegawai) LIKE '%pns%' 
+                                    OR LOWER(tjp.NamaJenisPegawai) LIKE '%pejabat negara%'
+                                    THEN 'PNS'
+
+                                WHEN LOWER(tjp.NamaJenisPegawai) = 'pppk'
+                                    THEN 'PPPK'
+
+                                WHEN LOWER(tjp.NamaJenisPegawai) LIKE '%militer%' 
+                                    OR LOWER(tjp.NamaJenisPegawai) LIKE '%tni%'
+                                    THEN 'TNI'
+
+                                WHEN LOWER(tjp.NamaJenisPegawai) LIKE '%polri%'
+                                    THEN 'POLRI'
+
+                                ELSE 'Lainnya'
+                            END as kelompok_jenis
+                        "),
+                    DB::raw('count(tp.IdPegawai) as total')
+                )
+                ->groupBy('kelompok_jenis')
+                ->get()
+                ->filter(fn($item) => $item->kelompok_jenis !== 'Lainnya')
+                ->values();
+
+            // --- 2. BASE QUERY UNTUK DATA DINAMIS (IKUT FILTER SATKER) ---
+
             // DATA GOLONGAN ALL (DINAMIS IKUT FILTER)
             $statistikGolonganAll = DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
                 ->join('tref_golongan_ruang as tgr', 'tp.KodeGolonganRuang', '=', 'tgr.IdGolonganRuang')
                 ->select('tgr.KodeGolonganRuang as nama_golongan', DB::raw('count(tp.IdPegawai) as total'))
                 ->whereIn('tp.StatusPegawai', [1, 2, 3, 5, 6, 9, 14, 15])
-                ->when($filterSatker, function($q) use ($filterSatker) {
+                ->when($filterSatker, function ($q) use ($filterSatker) {
                     return $q->join('tmst_struktur_organisasi as tso_gol', 'tp.IdStrukturOrganisasi', '=', 'tso_gol.IdRefStrukturOrganisasi')
-                             ->where('tso_gol.IdSatker', $filterSatker);
+                        ->where('tso_gol.IdSatker', $filterSatker);
                 })
                 ->groupBy('tgr.IdGolonganRuang', 'tgr.KodeGolonganRuang')
                 ->orderBy('tgr.IdGolonganRuang', 'asc')
@@ -152,64 +173,84 @@ class DashboardController extends Controller
                 ->get();
 
             // REVISI GOLONGAN DETAIL (PNS, PPPK, DLL)
-           $allGolongan = (clone $query)
-    ->join('tref_golongan_ruang as tgr_detail', 'tp.KodeGolonganRuang', '=', 'tgr_detail.IdGolonganRuang')
-    ->leftJoin('tref_jenis_pegawai as tjp_detail', 'tp.JenisPegawai', '=', 'tjp_detail.IdJenisPegawai')
-    ->select(
-        'tgr_detail.KodeGolonganRuang as label', 
-        'tjp_detail.NamaJenisPegawai as nama_jenis', 
-        DB::raw('count(tp.IdPegawai) as total')
-    )
-    ->whereIn('tp.StatusPegawai', [1, 2, 3, 5, 6, 9, 14, 15])
-    ->groupBy('tgr_detail.KodeGolonganRuang', 'tjp_detail.NamaJenisPegawai', 'tgr_detail.IdGolonganRuang') 
-    ->orderBy('tgr_detail.IdGolonganRuang', 'asc') 
-    ->get();
+            $allGolongan = (clone $query)
+                ->join('tref_golongan_ruang as tgr_detail', 'tp.KodeGolonganRuang', '=', 'tgr_detail.IdGolonganRuang')
+                ->leftJoin('tref_jenis_pegawai as tjp_detail', 'tp.JenisPegawai', '=', 'tjp_detail.IdJenisPegawai')
+                ->select(
+                    'tgr_detail.KodeGolonganRuang as label',
+                    'tjp_detail.NamaJenisPegawai as nama_jenis',
+                    DB::raw('count(tp.IdPegawai) as total')
+                )
+                ->whereIn('tp.StatusPegawai', [1, 2, 3, 5, 6, 9, 14, 15])
+                ->groupBy('tgr_detail.KodeGolonganRuang', 'tjp_detail.NamaJenisPegawai', 'tgr_detail.IdGolonganRuang')
+                ->orderBy('tgr_detail.IdGolonganRuang', 'asc')
+                ->get();
 
-// --- LOGIKA FILTERING TANPA KOLOM NAMA_PANGKAT ---
+            // --- LOGIKA FILTERING TANPA KOLOM NAMA_PANGKAT ---
 
-// 1. PNS: Format 1/a, II/b, dsb
-$golPNS = $allGolongan->filter(function($item) {
-    $jenis = strtolower($item->nama_jenis);
-    return str_contains($jenis, 'pns') && str_contains($item->label, '/');
-})->values();
+            // 1. PNS: Format 1/a, II/b, dsb
+            $allowedPNS = ['PNS', 'Pejabat Negara'];
+            $golPNS = $allGolongan
+                ->filter(function ($item) use ($allowedPNS) {
 
-// 2. PPPK: Hanya I sampai IX
-$allowedPPPK = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
-$golPPPK = $allGolongan->filter(function($item) use ($allowedPPPK) {
-    $jenis = strtolower($item->nama_jenis);
-    return str_contains($jenis, 'pppk') && in_array($item->label, $allowedPPPK);
-})->values();
+                    return str_contains($item->label, '/')
+                        && in_array($item->nama_jenis, $allowedPNS);
+                })
 
-// 3. TNI/MILITER: Ambil semua yang jenisnya TNI/Militer (pake label kode yg ada saja)
-$golMiliter = $allGolongan->filter(function($item) {
-    $jenis = strtolower($item->nama_jenis);
-    return str_contains($jenis, 'tni') || str_contains($jenis, 'militer');
-})
-// Kelompokkan berdasarkan label (Nama Pangkat)
-->groupBy('label')
-// Gabungkan totalnya
-->map(function ($group) {
-    return (object) [
-        'label' => $group->first()->label,
-        'total' => $group->sum('total')
-    ];
-})
-->values();
+                // gabungkan berdasarkan golongan
+                ->groupBy('label')
 
-// 4. POLRI: Ambil semua yang jenisnya POLRI
-$golPolri = $allGolongan->filter(function($item) {
-    $jenis = strtolower($item->nama_jenis);
-    return str_contains($jenis, 'polri');
-})->values();
+                // jumlahkan total
+                ->map(function ($group) {
+
+                    return (object) [
+                        'label' => $group->first()->label,
+                        'nama_jenis' => 'PNS',
+                        'total' => $group->sum('total'),
+                    ];
+                })
+                ->values();
+
+            // 2. PPPK: Hanya I sampai IX
+            $allowedPPPK = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
+            $golPPPK = $allGolongan->filter(function ($item) use ($allowedPPPK) {
+                $jenis = strtolower($item->nama_jenis);
+
+                return $jenis === 'pppk' && in_array($item->label, $allowedPPPK) && in_array($item->label, $allowedPPPK);
+            })->values();
+
+            // 3. TNI/MILITER: Ambil semua yang jenisnya TNI/Militer (pake label kode yg ada saja)
+            $golMiliter = $allGolongan->filter(function ($item) {
+                $jenis = strtolower($item->nama_jenis);
+
+                return str_contains($jenis, 'tni') || str_contains($jenis, 'militer');
+            })
+                // Kelompokkan berdasarkan label (Nama Pangkat)
+                ->groupBy('label')
+                // Gabungkan totalnya
+                ->map(function ($group) {
+                    return (object) [
+                        'label' => $group->first()->label,
+                        'total' => $group->sum('total'),
+                    ];
+                })
+                ->values();
+
+            // 4. POLRI: Ambil semua yang jenisnya POLRI
+            $golPolri = $allGolongan->filter(function ($item) {
+                $jenis = strtolower($item->nama_jenis);
+
+                return str_contains($jenis, 'polri');
+            })->values();
 
             // --- UPDATE QUERY PENDIDIKAN (JOIN IdRefTingkatPendidikan & ORDER BY Urutan) ---
             $statistikPendidikan = DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
                 ->join('tref_tingkat_pendidikan as ttp', 'tp.IdTingkatPendidikan', '=', 'ttp.IdRefTingkatPendidikan')
                 ->select('ttp.NamaTingkatPendidikan as label', DB::raw('count(tp.IdPegawai) as total'))
                 ->whereIn('tp.StatusPegawai', [1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15, 17, 999])
-                ->when($filterSatker, function($q) use ($filterSatker) {
+                ->when($filterSatker, function ($q) use ($filterSatker) {
                     return $q->join('tmst_struktur_organisasi as tso_edu', 'tp.IdStrukturOrganisasi', '=', 'tso_edu.IdRefStrukturOrganisasi')
-                             ->where('tso_edu.IdSatker', $filterSatker);
+                        ->where('tso_edu.IdSatker', $filterSatker);
                 })
                 ->groupBy('ttp.IdRefTingkatPendidikan', 'ttp.NamaTingkatPendidikan', 'ttp.UrutanTingkatPendidikan')
                 ->orderBy('ttp.UrutanTingkatPendidikan', 'asc')
@@ -240,83 +281,92 @@ $golPolri = $allGolongan->filter(function($item) {
                 ->orderBy('urutan', 'asc')
                 ->get();
 
-                // --- QUERY MASA KERJA (MENGGUNAKAN CTE) ---
-$sqlMasaKerja = "
-    WITH rw_awal AS (
-        /* Kita ambil TMT paling awal (ASC) untuk dapet masa kerja murni */
-        SELECT IdPegawai, TMTJabatanMulai,
-               ROW_NUMBER() OVER (PARTITION BY IdPegawai ORDER BY TMTJabatanMulai ASC) as rn
-        FROM trans_riwayat_jabatan
-    ),
-    mk AS (
-        SELECT IdPegawai, TIMESTAMPDIFF(YEAR, TMTJabatanMulai, NOW()) AS ThnMasaKerja
-        FROM rw_awal
-        WHERE rn = 1
-    )
-    SELECT 
-        CASE 
-            WHEN mk.ThnMasaKerja BETWEEN 0 AND 5 THEN '0 - 5 thn'
-            WHEN mk.ThnMasaKerja BETWEEN 6 AND 10 THEN '6 - 10 thn'
-            WHEN mk.ThnMasaKerja BETWEEN 11 AND 15 THEN '11 - 15 thn'
-            WHEN mk.ThnMasaKerja BETWEEN 16 AND 20 THEN '16 - 20 thn'
-            WHEN mk.ThnMasaKerja BETWEEN 21 AND 25 THEN '21 - 25 thn'
-            ELSE '> 25 thn'
-        END AS label,
-        COUNT(tp.IdPegawai) as total
-    FROM tmst_pegawai tp
-    /* PENTING: Pakai LEFT JOIN ke MK dan Struktur biar data 44rb nggak kesaring */
-    LEFT JOIN mk ON tp.IdPegawai = mk.IdPegawai
-    LEFT JOIN tmst_struktur_organisasi tso ON tp.IdStrukturOrganisasi = tso.IdRefStrukturOrganisasi
-    
-    /* Samain persis filter StatusPegawai sama DBeaver lo */
-    WHERE tp.StatusPegawai IN (1,2,3,5,6,9,14,15)
-    " . ($filterSatker ? " AND tso.IdSatker = :satker " : "") . "
-    
-    GROUP BY label
-    HAVING label IS NOT NULL
-    /* Urutan sesuai request lo */
-    ORDER BY FIELD(label, '0 - 5 thn', '6 - 10 thn', '11 - 15 thn', '16 - 20 thn', '21 - 25 thn', '> 25 thn')
-";
+            // --- QUERY MASA KERJA (MENGGUNAKAN CTE) ---
+            $sqlMasaKerja = "
+                WITH rw_awal AS (
+                    /* Kita ambil TMT paling awal (ASC) untuk dapet masa kerja murni */
+                    SELECT IdPegawai, TMTJabatanMulai,
+                        ROW_NUMBER() OVER (PARTITION BY IdPegawai ORDER BY TMTJabatanMulai ASC) as rn
+                    FROM trans_riwayat_jabatan
+                ),
+                mk AS (
+                    SELECT IdPegawai, TIMESTAMPDIFF(YEAR, TMTJabatanMulai, NOW()) AS ThnMasaKerja
+                    FROM rw_awal
+                    WHERE rn = 1
+                )
+                SELECT 
+                    CASE 
+                        WHEN mk.ThnMasaKerja BETWEEN 0 AND 5 THEN '0 - 5 thn'
+                        WHEN mk.ThnMasaKerja BETWEEN 6 AND 10 THEN '6 - 10 thn'
+                        WHEN mk.ThnMasaKerja BETWEEN 11 AND 15 THEN '11 - 15 thn'
+                        WHEN mk.ThnMasaKerja BETWEEN 16 AND 20 THEN '16 - 20 thn'
+                        WHEN mk.ThnMasaKerja BETWEEN 21 AND 25 THEN '21 - 25 thn'
+                        ELSE '> 25 thn'
+                    END AS label,
+                    COUNT(tp.IdPegawai) as total
+                FROM tmst_pegawai tp
+                /* PENTING: Pakai LEFT JOIN ke MK dan Struktur biar data 44rb nggak kesaring */
+                LEFT JOIN mk ON tp.IdPegawai = mk.IdPegawai
+                LEFT JOIN tmst_struktur_organisasi tso ON tp.IdStrukturOrganisasi = tso.IdRefStrukturOrganisasi
+                
+                /* Samain persis filter StatusPegawai sama DBeaver lo */
+                WHERE tp.StatusPegawai IN (1,2,3,5,6,9,14,15)
+                " . ($filterSatker ? ' AND tso.IdSatker = :satker ' : '') . "
+                
+                GROUP BY label
+                HAVING label IS NOT NULL
+                /* Urutan sesuai request lo */
+                ORDER BY FIELD(label, '0 - 5 thn', '6 - 10 thn', '11 - 15 thn', '16 - 20 thn', '21 - 25 thn', '> 25 thn')
+            ";
 
-$params = $filterSatker ? ['satker' => $filterSatker] : [];
-$statistikMasaKerja = collect(DB::connection('mysql_eksternal')->select($sqlMasaKerja, $params));
+            $params = $filterSatker ? ['satker' => $filterSatker] : [];
+            $statistikMasaKerja = collect(DB::connection('mysql_eksternal')->select($sqlMasaKerja, $params));
 
             $auditNull = [
-                'hobi_null' => (clone $query)->where(function($q) { $q->whereNull('KegemaranHobi')->orWhere('KegemaranHobi', ''); })->count(),
-                'ciri_null' => (clone $query)->where(function($q) { $q->whereNull('CiriKhusus')->orWhere('CiriKhusus', ''); })->count(),
-                'nik_null'  => (clone $query)->where(function($q) { $q->whereNull('NIK')->orWhere('NIK', '0000000000000000'); })->count(),
+                'hobi_null' => (clone $query)->where(function ($q) {
+                    $q->whereNull('KegemaranHobi')->orWhere('KegemaranHobi', '');
+                })->count(),
+                'ciri_null' => (clone $query)->where(function ($q) {
+                    $q->whereNull('CiriKhusus')->orWhere('CiriKhusus', '');
+                })->count(),
+                'nik_null' => (clone $query)->where(function ($q) {
+                    $q->whereNull('NIK')->orWhere('NIK', '0000000000000000');
+                })->count(),
             ];
-
         } catch (\Exception $e) {
-            return "Koneksi Bermasalah: " . $e->getMessage();
+            return 'Koneksi Bermasalah: ' . $e->getMessage();
         }
 
-        return view('halaman_depan', array_merge($internal, [
-            'list_satker'           => $listSatker,
-            'selected_satker'       => $filterSatker,
-            'map_data'              => $mapData, 
-            'total_nasional'        => $totalNasional,
-            'audit_null'            => $auditNull,
-            'statistik_gender'      => $statistikGender,
-            'statistik_status'      => $statistikStatus,
-            'gol_pns'               => $golPNS,
-            'gol_pppk'              => $golPPPK,
-            'gol_militer'           => $golMiliter,
-            'gol_polri'             => $golPolri,
-            'statistik_umur'        => $statistikUmur,
-            'statistik_generasi'    => $statistikGenerasi,
-            'sebaran_pulau'         => $sebaranPulau,
-            'statistik_jenis_total' => $statistikJenisTotal, // Kirim data Insight Center baru
-            'statistik_golongan_all' => $statistikGolonganAll,
-            'statistik_jenis'       => $statistikJenis,
-            'statistik_pendidikan'  => $statistikPendidikan,
-            'statistik_teknis'      => $statistikTeknis,
-            'card_atas'             => $cardAtas,
-            'statistik_masa_kerja' => $statistikMasaKerja,
-        ]));
+        return view(
+            'halaman_depan',
+            array_merge([
+                'list_satker' => $listSatker,
+                'selected_satker' => $filterSatker,
+                'map_data' => $mapData,
+                'total_nasional' => $totalNasional,
+                'audit_null' => $auditNull,
+                'statistik_gender' => $statistikGender,
+                'statistik_status' => $statistikStatus,
+                'gol_pns' => $golPNS,
+                'gol_pppk' => $golPPPK,
+                'gol_militer' => $golMiliter,
+                'gol_polri' => $golPolri,
+                'statistik_umur' => $statistikUmur,
+                'statistik_generasi' => $statistikGenerasi,
+                'sebaran_pulau' => $sebaranPulau,
+                'statistik_jenis_total' => $statistikJenisTotal, // Kirim data Insight Center baru
+                'statistik_golongan_all' => $statistikGolonganAll,
+                'statistik_jenis' => $statistikJenis,
+                'statistik_pendidikan' => $statistikPendidikan,
+                'statistik_teknis' => $statistikTeknis,
+                'card_atas' => $cardAtas,
+                'statistik_masa_kerja' => $statistikMasaKerja,
+                'sebaran_pusat_kantor' => $sebaranPusatKantor,
+            ])
+        );
     }
 
-    public function performance(Request $request) 
+    public function performance(Request $request)
     {
         $filterSatker = $request->input('satker');
         $filterTahun = $request->input('tahun');
@@ -344,7 +394,7 @@ $statistikMasaKerja = collect(DB::connection('mysql_eksternal')->select($sqlMasa
 
             $skp_stats = [
                 'total_riwayat' => (clone $baseQuery)->count(),
-                'unique_pegawai' => (clone $baseQuery)->distinct('trs.IdPegawai')->count('trs.IdPegawai')
+                'unique_pegawai' => (clone $baseQuery)->distinct('trs.IdPegawai')->count('trs.IdPegawai'),
             ];
 
             $skp_predikat = (clone $baseQuery)
@@ -354,24 +404,31 @@ $statistikMasaKerja = collect(DB::connection('mysql_eksternal')->select($sqlMasa
                 ->orderBy('trs.TahunSKP', 'DESC')
                 ->get();
 
-            $skp_hasil = (clone $baseQuery)
+            $skp_perilaku = (clone $baseQuery)
                 ->select('trs.TahunSKP', 'trs.RatingPerilakuKerja', DB::raw('count(*) as total'))
                 ->whereNotNull('trs.RatingPerilakuKerja')
                 ->whereIn('trs.TahunSKP', [2022, 2023, 2024, 2025])
                 ->groupBy('trs.TahunSKP', 'trs.RatingPerilakuKerja')
                 ->get();
 
+            $skp_hasil = (clone $baseQuery)
+                ->select('trs.TahunSKP', 'trs.RatingHasilKerja', DB::raw('count(*) as total'))
+                ->whereNotNull('trs.RatingHasilKerja')
+                ->whereIn('trs.TahunSKP', [2022, 2023, 2024, 2025])
+                ->groupBy('trs.TahunSKP', 'trs.RatingHasilKerja')
+                ->get();
         } catch (\Exception $e) {
-            return "Koneksi Database SKP Bermasalah: " . $e->getMessage();
+            return 'Koneksi Database SKP Bermasalah: ' . $e->getMessage();
         }
 
         return view('performance_skp', [
             'skp_stats' => $skp_stats,
             'skp_predikat' => $skp_predikat,
             'skp_hasil' => $skp_hasil,
+            'skp_perilaku' => $skp_perilaku,
             'list_satker' => $listSatker,
             'selected_satker' => $filterSatker,
-            'selected_tahun' => $filterTahun
-        ]); 
+            'selected_tahun' => $filterTahun,
+        ]);
     }
 }
