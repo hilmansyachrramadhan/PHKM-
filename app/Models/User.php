@@ -13,16 +13,24 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    protected $connection = 'mysql_eksternal';
+    protected $table = 'tmst_pegawai';
+    protected $primaryKey = 'IdPegawai';
+    public $incrementing = false;
+    protected $keyType = 'string';
+    public $timestamps = false;
+
+    public function getRememberTokenName()
+    {
+        return null; // disable remember token since there is no column for it
+    }
+
     /**
      * The attributes that are mass assignable.
      *
      * @var list<string>
      */
-    protected $fillable = [
-        'name',
-        'email',
-        'password',
-    ];
+    protected $fillable = [];
 
     /**
      * The attributes that should be hidden for serialization.
@@ -41,9 +49,6 @@ class User extends Authenticatable
      */
     protected function casts(): array
     {
-        return [
-            'email_verified_at' => 'datetime',
-            'password' => 'hashed',
-        ];
+        return [];
     }
 }

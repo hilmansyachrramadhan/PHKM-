@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\PegawaiController;
 use App\Http\Controllers\PensiunController;
+use App\Http\Controllers\SSOController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -16,6 +17,8 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', function () {
     return redirect()->route('dashboard');
 });
+
+Route::get('/sso/login', [SSOController::class, 'login']);
 
 // Dashboard & Insights
 Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
