@@ -33,16 +33,17 @@ class SSOController extends Controller
 
         $user = User::where('IdPegawai', $payload['idPegawai'])->first();
 
-        $satkerInfo = DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
-            ->leftJoin('tmst_struktur_organisasi as tso', 'tp.IdStrukturOrganisasi', '=', 'tso.IdRefStrukturOrganisasi')
-            ->where('tp.IdPegawai', $payload['idPegawai'])
-            ->select('tso.IdSatker')
-            ->first();
-
-        session(['idSatker' => $satkerInfo ? $satkerInfo->IdSatker : null]);
 
         if ($user) {
-            Auth::login($user);
+            Auth::login($user, true);
+
+            $request->session()->regenerate();
+
+            session()->put('idSatker', $payload['idSatker'] ?? null);
+            session()->put('levelSatker', $payload['levelSatker'] ?? null);
+            session()->put('accesAll', $payload['accesAll'] ?? null);
+
+            session()->save();
         } else {
             abort(403, 'User not found');
         }

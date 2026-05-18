@@ -33,16 +33,22 @@
 {{-- Filter Form --}}
 <div class="bg-white p-6 rounded-[35px] border border-slate-100 shadow-sm mb-10">
     <form action="{{ route('performance') }}" method="GET" id="filterForm" class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-        <div class="md:col-span-7">
+        <div class="md:col-span-4">
             <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Pilih Satuan Kerja</label>
             <select name="satker" id="selectSatker" class="w-full">
-                <option value="">-- Seluruh Satuan Kerja --</option>
                 @foreach($list_satker as $s)
                 <option value="{{ $s->IdSatker }}" {{ $selected_satker == $s->IdSatker ? 'selected' : '' }}>{{ $s->NamaSatker }}</option>
                 @endforeach
             </select>
         </div>
         <div class="md:col-span-4">
+            <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Pilihan Unit</label>
+            <select name="pilihanUnitRingkas" class="w-full h-[50px] px-4 rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:ring-2 focus:ring-emerald-500 outline-none" onchange="this.form.submit()">
+                <option value="1" {{ request('pilihanUnitRingkas', 2) == 1 ? 'selected' : '' }}>Beserta satker di bawahnya</option>
+                <option value="2" {{ request('pilihanUnitRingkas', 2) == 2 ? 'selected' : '' }}>Hanya satker ini saja</option>
+            </select>
+        </div>
+        <div class="md:col-span-3">
             <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Periode Tahun</label>
             <select name="tahun" onchange="this.form.submit()" class="w-full h-[50px] px-4 rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:ring-2 focus:ring-emerald-500 outline-none">
                 <option value="">Semua Tahun (2022-2025)</option>

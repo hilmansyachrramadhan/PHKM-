@@ -24,6 +24,15 @@ Route::get('/sso/login', [SSOController::class, 'login']);
 Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 Route::get('/performance', [DashboardController::class, 'performance'])->name('performance');
 
+// Page Baru: Top 5
+Route::get('/top-pensiun', [PensiunController::class, 'topPensiun'])->name('pensiun.top');
+
+// route AJAX untuk detail pensiun per satker (dipanggil dari Modal)
+Route::get('/get-pensiun-detail', [PensiunController::class, 'getDetailSatker'])->name('pensiun.ajax');
+
+// Page Lama: Tabel Detail (Nanti di-hide dari Sidebar/Navbar)
+Route::get('/prediksi-pensiun', [PensiunController::class, 'index'])->name('pensiun.index');
+
 // Manajemen Pegawai
 Route::prefix('pegawai')->group(function () {
     Route::get('/', [PegawaiController::class, 'index'])->name('pegawai.index');
@@ -33,14 +42,7 @@ Route::prefix('pegawai')->group(function () {
     Route::put('/update/{id}', [PegawaiController::class, 'update'])->name('pegawai.update');
 });
 
-// Page Baru: Top 5
-Route::get('/top-pensiun', [PensiunController::class, 'topPensiun'])->name('pensiun.top');
 
-// route AJAX untuk detail pensiun per satker (dipanggil dari Modal)
-Route::get('/get-pensiun-detail', [PensiunController::class, 'getDetailSatker'])->name('pensiun.ajax');
-
-// Page Lama: Tabel Detail (Nanti di-hide dari Sidebar/Navbar)
-Route::get('/prediksi-pensiun', [PensiunController::class, 'index'])->name('pensiun.index');
 /*
 |--------------------------------------------------------------------------
 | Auth Routes (Opsional / Tetap ada jika sewaktu-waktu dibutuhkan)

@@ -31,12 +31,26 @@
     <form action="{{ route('dashboard') }}" method="GET" id="filterForm">
         <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 block">Cari & Pilih Satuan Kerja</label>
         <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-            <div class="md:col-span-11">
-                <select name="satker" id="selectSatker" class="w-full">
-                    <option value="">-- Seluruh Satuan Kerja Nasional --</option>
+            <div class="md:col-span-7">
+                <select
+                    name="satker"
+                    id="selectSatker"
+                    required
+                    onchange="this.form.submit()"
+                    class="w-full h-[50px] px-4 rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:ring-2 focus:ring-emerald-500 outline-none">
                     @foreach($list_satker as $s)
-                    <option value="{{ $s->IdSatker }}" {{ $selected_satker == $s->IdSatker ? 'selected' : '' }}>{{ $s->NamaSatker }}</option>
+                    <option
+                        value="{{ $s->IdSatker }}"
+                        {{ ($selected_satker ?? $list_satker[0]->IdSatker) == $s->IdSatker ? 'selected' : '' }}>
+                        {{ $s->NamaSatker }}
+                    </option>
                     @endforeach
+                </select>
+            </div>
+            <div class="md:col-span-4">
+                <select name="pilihanUnitRingkas" class="w-full h-[50px] px-4 rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:ring-2 focus:ring-emerald-500 outline-none" onchange="this.form.submit()">
+                    <option value="1" {{ request('pilihanUnitRingkas', 2) == 1 ? 'selected' : '' }}>Beserta satker di bawahnya</option>
+                    <option value="2" {{ request('pilihanUnitRingkas', 2) == 2 ? 'selected' : '' }}>Hanya satker ini saja</option>
                 </select>
             </div>
             <div class="md:col-span-1 flex justify-center">
@@ -79,7 +93,7 @@
 </div>
 
 {{-- 4. BARIS 1: WILAYAH KERJA (3/4) & INSTANSI (1/4) --}}
-@if(!$selected_satker)
+@if($levelSatker == 1 && request('pilihanUnitRingkas', 2) == 1)
 <div class="grid grid-cols-1 lg:grid-cols-4 gap-6 mb-10">
     <div class="lg:col-span-3 bg-white p-10 rounded-[50px] border border-slate-100 shadow-sm text-center">
         <p class="text-slate-400 text-xs font-black uppercase mb-8 tracking-[0.2em]">Sebaran Wilayah Kerja (Nasional)</p>

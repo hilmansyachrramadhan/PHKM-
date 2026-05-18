@@ -8,8 +8,8 @@
 
 <div class="mb-5">
     {{-- TOMBOL KEMBALI KE DASHBOARD TOP --}}
-    <div onclick="window.location='{{ route('pensiun.top') }}'" 
-         class="mb-8 bg-slate-900 p-5 rounded-[25px] flex items-center justify-between cursor-pointer hover:bg-slate-800 transition-all border border-slate-700 shadow-2xl group">
+    <div onclick="window.location='{{ route('pensiun.top') }}'"
+        class="mb-8 bg-slate-900 p-5 rounded-[25px] flex items-center justify-between cursor-pointer hover:bg-slate-800 transition-all border border-slate-700 shadow-2xl group">
         <div class="flex items-center gap-5">
             <div class="bg-emerald-500 p-3 rounded-2xl text-white group-hover:scale-110 transition-transform">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -41,31 +41,38 @@
     {{-- SISTEM FILTER --}}
     <div class="bg-white p-8 border-x border-slate-100 shadow-sm">
         <form action="{{ route('pensiun.index') }}" method="GET" id="filterForm" class="grid grid-cols-1 md:grid-cols-12 gap-6 items-end">
-            <div class="md:col-span-4">
+            <div class="md:col-span-3">
                 <label class="text-[10px] font-black text-slate-400 uppercase mb-2 block tracking-[0.2em]">Cari Pegawai</label>
-                <input type="text" name="search" id="inputSearch" value="{{ $filter_search }}" placeholder="NIP atau Nama Lengkap..." 
-                       class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold outline-none focus:border-emerald-500 focus:bg-white transition-all shadow-inner">
+                <input type="text" name="search" id="inputSearch" value="{{ $filter_search }}" placeholder="NIP atau Nama Lengkap..."
+                    class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold outline-none focus:border-emerald-500 focus:bg-white transition-all shadow-inner">
             </div>
 
-            <div class="md:col-span-5">
+            <div class="md:col-span-4">
                 <label class="text-[10px] font-black text-slate-400 uppercase mb-2 block tracking-[0.2em]">Satuan Kerja</label>
                 <select name="satker" id="selectSatker" class="w-full">
-                    <option value="">-- Seluruh Satuan Kerja --</option>
                     @foreach($list_satker as $s)
-                        <option value="{{ $s->IdSatker }}" {{ $selected_satker == $s->IdSatker ? 'selected' : '' }}>
-                            {{ $s->NamaSatker }}
-                        </option>
+                    <option value="{{ $s->IdSatker }}" {{ $selected_satker == $s->IdSatker ? 'selected' : '' }}>
+                        {{ $s->NamaSatker }}
+                    </option>
                     @endforeach
                 </select>
             </div>
 
             <div class="md:col-span-3">
+                <label class="text-[10px] font-black text-slate-400 uppercase mb-2 block tracking-[0.2em]">Pilihan Unit</label>
+                <select name="pilihanUnitRingkas" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold outline-none focus:border-emerald-500" onchange="this.form.submit()">
+                    <option value="1" {{ request('pilihanUnitRingkas', 2) == 1 ? 'selected' : '' }}>Beserta satker di bawahnya</option>
+                    <option value="2" {{ request('pilihanUnitRingkas', 2) == 2 ? 'selected' : '' }}>Hanya satker ini saja</option>
+                </select>
+            </div>
+
+            <div class="md:col-span-2">
                 <label class="text-[10px] font-black text-slate-400 uppercase mb-2 block tracking-[0.2em]">Tahun Target</label>
                 <select name="tahun_target" id="selectTahun" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold outline-none focus:border-emerald-500">
                     @for ($i = 0; $i <= 10; $i++)
-                        @php $tahun = date('Y') + $i; @endphp
+                        @php $tahun=date('Y') + $i; @endphp
                         <option value="{{ $tahun }}" {{ $selected_tahun == $tahun ? 'selected' : '' }}>Tahun {{ $tahun }}</option>
-                    @endfor
+                        @endfor
                 </select>
             </div>
         </form>
@@ -112,11 +119,13 @@
                     </td>
                 </tr>
                 @empty
-                <tr><td colspan="6" class="p-20 text-center italic text-slate-300 font-bold text-lg">Tidak ada rincian data pegawai.</td></tr>
+                <tr>
+                    <td colspan="6" class="p-20 text-center italic text-slate-300 font-bold text-lg">Tidak ada rincian data pegawai.</td>
+                </tr>
                 @endforelse
             </tbody>
         </table>
-        
+
         <div class="p-8 flex flex-col md:flex-row justify-between items-center bg-slate-50/50">
             <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">
                 Record {{ $data_pensiun->firstItem() ?? 0 }} - {{ $data_pensiun->lastItem() ?? 0 }} of {{ $data_pensiun->total() }}
@@ -130,7 +139,9 @@
 
 <script>
     $(document).ready(function() {
-        $('#selectSatker').select2({ width: '100%' });
+        $('#selectSatker').select2({
+            width: '100%'
+        });
 
         $('#selectSatker, #selectTahun').on('change', function() {
             $('#filterForm').submit();
@@ -139,19 +150,49 @@
         let timer;
         $('#inputSearch').on('keyup', function() {
             clearTimeout(timer);
-            timer = setTimeout(function() { $('#filterForm').submit(); }, 800); 
+            timer = setTimeout(function() {
+                $('#filterForm').submit();
+            }, 800);
         });
     });
 </script>
 
 <style>
     .select2-container--default .select2-selection--single {
-        border-radius: 15px !important; border: 1px solid #e2e8f0 !important; height: 50px !important; padding-top: 10px !important; background: #f8fafc !important; font-weight: 800 !important; font-size: 12px !important;
+        border-radius: 15px !important;
+        border: 1px solid #e2e8f0 !important;
+        height: 50px !important;
+        padding-top: 10px !important;
+        background: #f8fafc !important;
+        font-weight: 800 !important;
+        font-size: 12px !important;
     }
-    .select2-container--default .select2-selection--single .select2-selection__arrow { top: 10px !important; }
-    
-    .pagination { display: flex; list-style: none; gap: 6px; }
-    .page-item .page-link { padding: 8px 16px; border: none; font-size: 12px; font-weight: 900; color: #64748b; background: #f1f5f9; border-radius: 12px; transition: all 0.3s; }
-    .page-item.active .page-link { background: #10b981; color: white; box-shadow: 0 10px 15px -3px rgba(16, 185, 129, 0.3); }
+
+    .select2-container--default .select2-selection--single .select2-selection__arrow {
+        top: 10px !important;
+    }
+
+    .pagination {
+        display: flex;
+        list-style: none;
+        gap: 6px;
+    }
+
+    .page-item .page-link {
+        padding: 8px 16px;
+        border: none;
+        font-size: 12px;
+        font-weight: 900;
+        color: #64748b;
+        background: #f1f5f9;
+        border-radius: 12px;
+        transition: all 0.3s;
+    }
+
+    .page-item.active .page-link {
+        background: #10b981;
+        color: white;
+        box-shadow: 0 10px 15px -3px rgba(16, 185, 129, 0.3);
+    }
 </style>
 @endsection

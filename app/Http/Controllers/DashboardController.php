@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Pegawai;
+use App\Models\Satker;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -10,11 +11,19 @@ class DashboardController extends Controller
 {
     public function index(Request $request)
     {
-        $filterSatker = $request->input('satker');
+        $filterSatker = $request->has('satker') ? $request->input('satker') : session('idSatker');
+        $levelSatker = session('levelSatker') ?? null;
         $filterJenis = $request->input('jenis');
 
+        $pilihanUnitRingkas = $request->input('pilihanUnitRingkas', 2);
+
+        $satkerData = null;
+        if ($filterSatker) {
+            $satkerData = Satker::where('IdSatker', $filterSatker)->first();
+        }
+
         try {
-            $listSatker = DB::connection('mysql_eksternal')->table('tmst_satker')
+            $listSatker = Satker::filterSatker()
                 ->select('IdSatker', 'NamaSatker')
                 ->orderBy('NamaSatker', 'asc')
                 ->get();
@@ -65,8 +74,12 @@ class DashboardController extends Controller
                 ->leftJoin('tmst_satker as ts_base', 'tso_base.IdSatker', '=', 'ts_base.IdSatker')
                 ->whereIn('tp.StatusPegawai', [1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15, 17, 999]);
 
-            if ($filterSatker) {
-                $query->where('ts_base.IdSatker', $filterSatker);
+            if ($filterSatker && $satkerData) {
+                if ($pilihanUnitRingkas == 1) {
+                    \App\Helpers\QueryHelper::applyWhereByTingkatPeradilan($query, $satkerData, 'ts_base.IdSatker', 'ts_base');
+                } else {
+                    \App\Helpers\QueryHelper::applyWhereBySatker($query, $satkerData, 'ts_base.IdSatker');
+                }
             }
 
             // Sebaran Generasi (Statis Nasional)
@@ -127,9 +140,15 @@ class DashboardController extends Controller
                 ->join('tref_golongan_ruang as tgr', 'tp.KodeGolonganRuang', '=', 'tgr.IdGolonganRuang')
                 ->select('tgr.KodeGolonganRuang as nama_golongan', DB::raw('count(tp.IdPegawai) as total'))
                 ->whereIn('tp.StatusPegawai', [1, 2, 3, 5, 6, 9, 14, 15])
-                ->when($filterSatker, function ($q) use ($filterSatker) {
-                    return $q->join('tmst_struktur_organisasi as tso_gol', 'tp.IdStrukturOrganisasi', '=', 'tso_gol.IdRefStrukturOrganisasi')
-                        ->where('tso_gol.IdSatker', $filterSatker);
+                ->when($filterSatker, function ($q) use ($filterSatker, $satkerData, $pilihanUnitRingkas) {
+                    $q->join('tmst_struktur_organisasi as tso_gol', 'tp.IdStrukturOrganisasi', '=', 'tso_gol.IdRefStrukturOrganisasi')
+                        ->join('tmst_satker as ts_gol', 'tso_gol.IdSatker', '=', 'ts_gol.IdSatker');
+                    if ($pilihanUnitRingkas == 1) {
+                        \App\Helpers\QueryHelper::applyWhereByTingkatPeradilan($q, $satkerData, 'ts_gol.IdSatker', 'ts_gol');
+                    } else {
+                        \App\Helpers\QueryHelper::applyWhereBySatker($q, $satkerData, 'ts_gol.IdSatker');
+                    }
+                    return $q;
                 })
                 ->groupBy('tgr.IdGolonganRuang', 'tgr.KodeGolonganRuang')
                 ->orderBy('tgr.IdGolonganRuang', 'asc')
@@ -248,9 +267,15 @@ class DashboardController extends Controller
                 ->join('tref_tingkat_pendidikan as ttp', 'tp.IdTingkatPendidikan', '=', 'ttp.IdRefTingkatPendidikan')
                 ->select('ttp.NamaTingkatPendidikan as label', DB::raw('count(tp.IdPegawai) as total'))
                 ->whereIn('tp.StatusPegawai', [1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15, 17, 999])
-                ->when($filterSatker, function ($q) use ($filterSatker) {
-                    return $q->join('tmst_struktur_organisasi as tso_edu', 'tp.IdStrukturOrganisasi', '=', 'tso_edu.IdRefStrukturOrganisasi')
-                        ->where('tso_edu.IdSatker', $filterSatker);
+                ->when($filterSatker, function ($q) use ($filterSatker, $satkerData, $pilihanUnitRingkas) {
+                    $q->join('tmst_struktur_organisasi as tso_edu', 'tp.IdStrukturOrganisasi', '=', 'tso_edu.IdRefStrukturOrganisasi')
+                        ->join('tmst_satker as ts_edu', 'tso_edu.IdSatker', '=', 'ts_edu.IdSatker');
+                    if ($pilihanUnitRingkas == 1) {
+                        \App\Helpers\QueryHelper::applyWhereByTingkatPeradilan($q, $satkerData, 'ts_edu.IdSatker', 'ts_edu');
+                    } else {
+                        \App\Helpers\QueryHelper::applyWhereBySatker($q, $satkerData, 'ts_edu.IdSatker');
+                    }
+                    return $q;
                 })
                 ->groupBy('ttp.IdRefTingkatPendidikan', 'ttp.NamaTingkatPendidikan', 'ttp.UrutanTingkatPendidikan')
                 ->orderBy('ttp.UrutanTingkatPendidikan', 'asc')
@@ -282,19 +307,15 @@ class DashboardController extends Controller
                 ->get();
 
             // --- QUERY MASA KERJA (MENGGUNAKAN CTE) ---
-            $sqlMasaKerja = "
-                WITH rw_awal AS (
-                    /* Kita ambil TMT paling awal (ASC) untuk dapet masa kerja murni */
-                    SELECT IdPegawai, TMTJabatanMulai,
-                        ROW_NUMBER() OVER (PARTITION BY IdPegawai ORDER BY TMTJabatanMulai ASC) as rn
-                    FROM trans_riwayat_jabatan
-                ),
-                mk AS (
-                    SELECT IdPegawai, TIMESTAMPDIFF(YEAR, TMTJabatanMulai, NOW()) AS ThnMasaKerja
-                    FROM rw_awal
-                    WHERE rn = 1
-                )
-                SELECT 
+            $mkSubquery = DB::connection('mysql_eksternal')->table('trans_riwayat_jabatan')
+                ->select('IdPegawai', DB::raw('TIMESTAMPDIFF(YEAR, MIN(TMTJabatanMulai), NOW()) AS ThnMasaKerja'))
+                ->groupBy('IdPegawai');
+
+            $queryMK = DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
+                ->leftJoinSub($mkSubquery, 'mk', 'tp.IdPegawai', '=', 'mk.IdPegawai')
+                ->leftJoin('tmst_struktur_organisasi as tso', 'tp.IdStrukturOrganisasi', '=', 'tso.IdRefStrukturOrganisasi')
+                ->leftJoin('tmst_satker as ts_mk', 'tso.IdSatker', '=', 'ts_mk.IdSatker')
+                ->select(DB::raw("
                     CASE 
                         WHEN mk.ThnMasaKerja BETWEEN 0 AND 5 THEN '0 - 5 thn'
                         WHEN mk.ThnMasaKerja BETWEEN 6 AND 10 THEN '6 - 10 thn'
@@ -302,25 +323,22 @@ class DashboardController extends Controller
                         WHEN mk.ThnMasaKerja BETWEEN 16 AND 20 THEN '16 - 20 thn'
                         WHEN mk.ThnMasaKerja BETWEEN 21 AND 25 THEN '21 - 25 thn'
                         ELSE '> 25 thn'
-                    END AS label,
-                    COUNT(tp.IdPegawai) as total
-                FROM tmst_pegawai tp
-                /* PENTING: Pakai LEFT JOIN ke MK dan Struktur biar data 44rb nggak kesaring */
-                LEFT JOIN mk ON tp.IdPegawai = mk.IdPegawai
-                LEFT JOIN tmst_struktur_organisasi tso ON tp.IdStrukturOrganisasi = tso.IdRefStrukturOrganisasi
-                
-                /* Samain persis filter StatusPegawai sama DBeaver lo */
-                WHERE tp.StatusPegawai IN (1,2,3,5,6,9,14,15)
-                " . ($filterSatker ? ' AND tso.IdSatker = :satker ' : '') . "
-                
-                GROUP BY label
-                HAVING label IS NOT NULL
-                /* Urutan sesuai request lo */
-                ORDER BY FIELD(label, '0 - 5 thn', '6 - 10 thn', '11 - 15 thn', '16 - 20 thn', '21 - 25 thn', '> 25 thn')
-            ";
+                    END AS label
+                "), DB::raw('COUNT(tp.IdPegawai) as total'))
+                ->whereIn('tp.StatusPegawai', [1, 2, 3, 5, 6, 9, 14, 15]);
 
-            $params = $filterSatker ? ['satker' => $filterSatker] : [];
-            $statistikMasaKerja = collect(DB::connection('mysql_eksternal')->select($sqlMasaKerja, $params));
+            if ($filterSatker && $satkerData) {
+                if ($pilihanUnitRingkas == 1) {
+                    \App\Helpers\QueryHelper::applyWhereByTingkatPeradilan($queryMK, $satkerData, 'ts_mk.IdSatker', 'ts_mk');
+                } else {
+                    \App\Helpers\QueryHelper::applyWhereBySatker($queryMK, $satkerData, 'ts_mk.IdSatker');
+                }
+            }
+
+            $statistikMasaKerja = $queryMK->groupBy('label')
+                ->havingRaw('label IS NOT NULL')
+                ->orderByRaw("FIELD(label, '0 - 5 thn', '6 - 10 thn', '11 - 15 thn', '16 - 20 thn', '21 - 25 thn', '> 25 thn')")
+                ->get();
 
             $auditNull = [
                 'hobi_null' => (clone $query)->where(function ($q) {
@@ -362,17 +380,24 @@ class DashboardController extends Controller
                 'card_atas' => $cardAtas,
                 'statistik_masa_kerja' => $statistikMasaKerja,
                 'sebaran_pusat_kantor' => $sebaranPusatKantor,
+                'levelSatker' => $levelSatker,
             ])
         );
     }
 
     public function performance(Request $request)
     {
-        $filterSatker = $request->input('satker');
+        $filterSatker = $request->has('satker') ? $request->input('satker') : session('idSatker');
         $filterTahun = $request->input('tahun');
+        $pilihanUnitRingkas = $request->input('pilihanUnitRingkas', 2);
+
+        $satkerData = null;
+        if ($filterSatker) {
+            $satkerData = Satker::where('IdSatker', $filterSatker)->first();
+        }
 
         try {
-            $listSatker = DB::connection('mysql_eksternal')->table('tmst_satker')
+            $listSatker = Satker::filterSatker()
                 ->select('IdSatker', 'NamaSatker')
                 ->orderBy('NamaSatker', 'asc')
                 ->get();
@@ -382,8 +407,12 @@ class DashboardController extends Controller
                 ->leftJoin('tmst_struktur_organisasi as tso', 'tp.IdStrukturOrganisasi', '=', 'tso.IdRefStrukturOrganisasi')
                 ->leftJoin('tmst_satker as ts', 'tso.IdSatker', '=', 'ts.IdSatker');
 
-            if ($filterSatker) {
-                $baseQuery->where('ts.IdSatker', $filterSatker);
+            if ($filterSatker && $satkerData) {
+                if ($pilihanUnitRingkas == 1) {
+                    \App\Helpers\QueryHelper::applyWhereByTingkatPeradilan($baseQuery, $satkerData, 'ts.IdSatker', 'ts');
+                } else {
+                    \App\Helpers\QueryHelper::applyWhereBySatker($baseQuery, $satkerData, 'ts.IdSatker');
+                }
             }
 
             if ($filterTahun) {

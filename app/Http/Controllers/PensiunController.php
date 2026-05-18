@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use App\Models\Satker;
 
 class PensiunController extends Controller
 {
@@ -89,12 +90,18 @@ class PensiunController extends Controller
      */
     public function index(Request $request)
     {
-        $filterSatker = $request->input('satker');
+        $filterSatker = $request->has('satker') ? $request->input('satker') : session('idSatker');
         $filterSearch = $request->input('search');
         $filterJabatan = $request->input('jabatan');
         $tahunTarget = $request->input('tahun_target', date('Y'));
+        $pilihanUnitRingkas = $request->input('pilihanUnitRingkas', 2);
 
-        $listSatker = DB::connection('mysql_eksternal')->table('tmst_satker')
+        $satkerData = null;
+        if ($filterSatker) {
+            $satkerData = Satker::where('IdSatker', $filterSatker)->first();
+        }
+
+        $listSatker = Satker::filterSatker()
             ->select('IdSatker', 'NamaSatker')
             ->orderBy('NamaSatker', 'asc')
             ->get();
@@ -128,8 +135,12 @@ class PensiunController extends Controller
             });
         }
 
-        if ($filterSatker) {
-            $query->where('ts.IdSatker', $filterSatker);
+        if ($filterSatker && $satkerData) {
+            if ($pilihanUnitRingkas == 1) {
+                \App\Helpers\QueryHelper::applyWhereByTingkatPeradilan($query, $satkerData, 'ts.IdSatker', 'ts');
+            } else {
+                \App\Helpers\QueryHelper::applyWhereBySatker($query, $satkerData, 'ts.IdSatker');
+            }
         }
 
         $dataPensiun = $query->orderBy('TanggalPensiun', 'asc')->paginate(20)->withQueryString();
@@ -147,8 +158,13 @@ class PensiunController extends Controller
             ->whereNotIn('tp.StatusPegawai', [4, 7, 8, 10, 11, 12, 13, 999])
             ->whereRaw('YEAR(DATE_ADD(tp.TanggalLahir, INTERVAL tj.UsiaPensiunJabatan YEAR)) = ?', [$tahunTarget]);
 
-        if ($filterSatker) {
-            $statsQuery->where('tso.IdSatker', $filterSatker);
+        if ($filterSatker && $satkerData) {
+            $statsQuery->leftJoin('tmst_satker as ts_stats', 'tso.IdSatker', '=', 'ts_stats.IdSatker');
+            if ($pilihanUnitRingkas == 1) {
+                \App\Helpers\QueryHelper::applyWhereByTingkatPeradilan($statsQuery, $satkerData, 'ts_stats.IdSatker', 'ts_stats');
+            } else {
+                \App\Helpers\QueryHelper::applyWhereBySatker($statsQuery, $satkerData, 'ts_stats.IdSatker');
+            }
         }
 
         $statsData = $statsQuery->groupBy('label')->orderBy('jumlah', 'desc')->get();
