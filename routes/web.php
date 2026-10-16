@@ -2,7 +2,6 @@
 
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\PegawaiController;
 use App\Http\Controllers\PensiunController;
 use App\Http\Controllers\SSOController;
 use Illuminate\Support\Facades\Route;
@@ -33,14 +32,7 @@ Route::get('/get-pensiun-detail', [PensiunController::class, 'getDetailSatker'])
 // Page Lama: Tabel Detail (Nanti di-hide dari Sidebar/Navbar)
 Route::get('/prediksi-pensiun', [PensiunController::class, 'index'])->name('pensiun.index');
 
-// Manajemen Pegawai
-Route::prefix('pegawai')->group(function () {
-    Route::get('/', [PegawaiController::class, 'index'])->name('pegawai.index');
-    Route::get('/tambah', [PegawaiController::class, 'create'])->name('pegawai.create');
-    Route::post('/simpan', [PegawaiController::class, 'store'])->name('pegawai.store');
-    Route::get('/edit/{id}', [PegawaiController::class, 'edit'])->name('pegawai.edit');
-    Route::put('/update/{id}', [PegawaiController::class, 'update'])->name('pegawai.update');
-});
+
 
 
 /*
