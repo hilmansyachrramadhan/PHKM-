@@ -90,7 +90,7 @@ class PensiunController extends Controller
      */
     public function index(Request $request)
     {
-        $filterSatker = $request->has('satker') ? $request->input('satker') : session('idSatker');
+        $filterSatker = $request->filled('satker') ? $request->input('satker') : session('idSatker');
         $filterSearch = $request->input('search');
         $filterJabatan = $request->input('jabatan');
         $tahunTarget = $request->input('tahun_target', date('Y'));
@@ -177,6 +177,117 @@ class PensiunController extends Controller
             'filter_search' => $filterSearch,
             'stats_labels' => $statsData->pluck('label'),
             'stats_values' => $statsData->pluck('jumlah'),
+        ]);
+    }
+
+    public function exportExcel(Request $request)
+    {
+        $filterSatker = $request->filled('satker') ? $request->input('satker') : session('idSatker');
+        $filterSearch = $request->input('search');
+        $filterJabatan = $request->input('jabatan');
+        $tahunTarget = $request->input('tahun_target', date('Y'));
+        $pilihanUnitRingkas = $request->input('pilihanUnitRingkas', 2);
+
+        $satkerData = null;
+        if ($filterSatker) {
+            $satkerData = Satker::where('IdSatker', $filterSatker)->first();
+        }
+
+        $query = DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
+            ->leftJoin('tref_jabatan as tj', 'tp.IdJabatan', '=', 'tj.IdNamaJabatan')
+            ->leftJoin('tref_kelompok_jabatan as tkj', 'tj.IdKelompokJabatan', '=', 'tkj.IdKelompokJabatan')
+            ->leftJoin('tmst_struktur_organisasi as tso', 'tp.IdStrukturOrganisasi', '=', 'tso.IdRefStrukturOrganisasi')
+            ->leftJoin('tmst_satker as ts', 'tso.IdSatker', '=', 'ts.IdSatker')
+            ->select(
+                'tp.NIPBaru',
+                'tp.NamaLengkap',
+                'tj.NamaJabatan',
+                'tp.TanggalLahir',
+                'tj.UsiaPensiunJabatan',
+                'ts.NamaSatker',
+                DB::raw('DATE_ADD(tp.TanggalLahir, INTERVAL tj.UsiaPensiunJabatan YEAR) as TanggalPensiun')
+            )
+            ->whereNotIn('tp.StatusPegawai', [4, 7, 8, 10, 11, 12, 13, 999])
+            ->whereRaw('YEAR(DATE_ADD(tp.TanggalLahir, INTERVAL tj.UsiaPensiunJabatan YEAR)) = ?', [$tahunTarget]);
+
+        if ($filterJabatan) {
+            $query->where('tkj.NamaKelompokJabatan', $filterJabatan);
+        }
+
+        if ($filterSearch) {
+            $query->where(function ($q) use ($filterSearch) {
+                $q->where('tp.NamaLengkap', 'like', "%{$filterSearch}%")
+                    ->orWhere('tp.NIPBaru', 'like', "%{$filterSearch}%");
+            });
+        }
+
+        if ($filterSatker && $satkerData) {
+            if ($pilihanUnitRingkas == 1) {
+                \App\Helpers\QueryHelper::applyWhereByTingkatPeradilan($query, $satkerData, 'ts.IdSatker', 'ts');
+            } else {
+                \App\Helpers\QueryHelper::applyWhereBySatker($query, $satkerData, 'ts.IdSatker');
+            }
+        }
+
+        $data = $query->orderBy('TanggalPensiun', 'asc')->get();
+
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Prediksi Pensiun');
+
+        $headers = ['No', 'NIP Baru', 'Nama Lengkap', 'Jabatan', 'Satuan Kerja', 'Tanggal Lahir', 'TMT Pensiun', 'Usia Pensiun'];
+        $sheet->fromArray([$headers], null, 'A1');
+
+        $rows = [];
+        foreach ($data as $index => $item) {
+            $tglLahir = !empty($item->TanggalLahir) ? \Carbon\Carbon::parse($item->TanggalLahir)->format('d-m-Y') : '-';
+            $tglPensiun = !empty($item->TanggalPensiun) ? \Carbon\Carbon::parse($item->TanggalPensiun)->format('d-m-Y') : '-';
+
+            $rows[] = [
+                $index + 1,
+                (string) $item->NIPBaru,
+                $item->NamaLengkap,
+                $item->NamaJabatan ?? '-',
+                $item->NamaSatker ?? '-',
+                $tglLahir,
+                $tglPensiun,
+                $item->UsiaPensiunJabatan ? $item->UsiaPensiunJabatan . ' Tahun' : '-',
+            ];
+        }
+
+        if (!empty($rows)) {
+            $sheet->fromArray($rows, null, 'A2');
+        }
+
+        $highestRow = count($rows) + 1;
+        for ($r = 2; $r <= $highestRow; $r++) {
+            $sheet->getCell("B{$r}")->setValueExplicit($rows[$r - 2][1], \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+        }
+
+        $sheet->getStyle('A1:H1')->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => [
+                'fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
+                'startColor' => ['rgb' => '047857']
+            ],
+            'alignment' => [
+                'horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER,
+                'vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER,
+            ]
+        ]);
+
+        foreach (range('A', 'H') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        $satkerLabel = $satkerData ? preg_replace('/[^a-zA-Z0-9_-]/', '_', $satkerData->NamaSatker) : 'Nasional';
+        $fileName = 'Prediksi_Pensiun_' . $satkerLabel . '_' . $tahunTarget . '.xlsx';
+        $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+
+        return response()->streamDownload(function () use ($writer) {
+            $writer->save('php://output');
+        }, $fileName, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ]);
     }
 }

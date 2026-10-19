@@ -22,6 +22,7 @@ Route::get('/sso/login', [SSOController::class, 'login']);
 // Dashboard & Insights
 Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 Route::get('/performance', [DashboardController::class, 'performance'])->name('performance');
+Route::get('/performance/export', [DashboardController::class, 'exportExcel'])->name('performance.export');
 
 // Page Baru: Top 5
 Route::get('/top-pensiun', [PensiunController::class, 'topPensiun'])->name('pensiun.top');
@@ -31,6 +32,7 @@ Route::get('/get-pensiun-detail', [PensiunController::class, 'getDetailSatker'])
 
 // Page Lama: Tabel Detail (Nanti di-hide dari Sidebar/Navbar)
 Route::get('/prediksi-pensiun', [PensiunController::class, 'index'])->name('pensiun.index');
+Route::get('/prediksi-pensiun/export', [PensiunController::class, 'exportExcel'])->name('pensiun.export');
 
 
 

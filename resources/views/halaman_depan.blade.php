@@ -26,13 +26,12 @@
                 <select
                     name="satker"
                     id="selectSatker"
-                    required
-                    onchange="this.form.submit()"
                     class="w-full h-[50px] px-4 rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:ring-2 focus:ring-emerald-500 outline-none">
+                    <option value="">-- Semua Satuan Kerja (Nasional) --</option>
                     @foreach($list_satker as $s)
                     <option
                         value="{{ $s->IdSatker }}"
-                        {{ ($selected_satker ?? $list_satker[0]->IdSatker) == $s->IdSatker ? 'selected' : '' }}>
+                        {{ $selected_satker == $s->IdSatker ? 'selected' : '' }}>
                         {{ $s->NamaSatker }}
                     </option>
                     @endforeach

@@ -59,7 +59,7 @@ trait FilterableSatkerAccess
                 $q->where('IdBanding', $idSatker)
                     ->orWhere($tableNameOpsional . '.IdSatker', $idSatker);
             });
-        } else {
+        } elseif ($levelSatker && $idSatker) {
             // LOGIC DEFAULT (Tingkat Pertama)
             $query->where($tableNameOpsional . '.IdSatker', $idSatker);
         }

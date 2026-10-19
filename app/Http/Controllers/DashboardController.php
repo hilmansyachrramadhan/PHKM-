@@ -11,7 +11,7 @@ class DashboardController extends Controller
 {
     public function index(Request $request)
     {
-        $filterSatker = $request->has('satker') ? $request->input('satker') : session('idSatker');
+        $filterSatker = $request->filled('satker') ? $request->input('satker') : session('idSatker');
         $levelSatker = session('levelSatker') ?? null;
         $filterJenis = $request->input('jenis');
 
@@ -387,7 +387,7 @@ class DashboardController extends Controller
 
     public function performance(Request $request)
     {
-        $filterSatker = $request->has('satker') ? $request->input('satker') : session('idSatker');
+        $filterSatker = $request->filled('satker') ? $request->input('satker') : session('idSatker');
         $filterTahun = $request->input('tahun');
         $pilihanUnitRingkas = $request->input('pilihanUnitRingkas', 2);
 
@@ -458,6 +458,107 @@ class DashboardController extends Controller
             'list_satker' => $listSatker,
             'selected_satker' => $filterSatker,
             'selected_tahun' => $filterTahun,
+        ]);
+    }
+
+    public function exportExcel(Request $request)
+    {
+        $filterSatker = $request->filled('satker') ? $request->input('satker') : session('idSatker');
+        $filterTahun = $request->input('tahun');
+        $pilihanUnitRingkas = $request->input('pilihanUnitRingkas', 2);
+
+        $satkerData = null;
+        if ($filterSatker) {
+            $satkerData = Satker::where('IdSatker', $filterSatker)->first();
+        }
+
+        $baseQuery = DB::connection('mysql_eksternal')->table('trans_riwayat_skp as trs')
+            ->join('tmst_pegawai as tp', 'trs.IdPegawai', '=', 'tp.IdPegawai')
+            ->leftJoin('tmst_struktur_organisasi as tso', 'tp.IdStrukturOrganisasi', '=', 'tso.IdRefStrukturOrganisasi')
+            ->leftJoin('tmst_satker as ts', 'tso.IdSatker', '=', 'ts.IdSatker');
+
+        if ($filterSatker && $satkerData) {
+            if ($pilihanUnitRingkas == 1) {
+                \App\Helpers\QueryHelper::applyWhereByTingkatPeradilan($baseQuery, $satkerData, 'ts.IdSatker', 'ts');
+            } else {
+                \App\Helpers\QueryHelper::applyWhereBySatker($baseQuery, $satkerData, 'ts.IdSatker');
+            }
+        }
+
+        if ($filterTahun) {
+            $baseQuery->where('trs.TahunSKP', $filterTahun);
+        } else {
+            $baseQuery->whereIn('trs.TahunSKP', [2022, 2023, 2024, 2025]);
+        }
+
+        $data = $baseQuery->select(
+            'tp.NIPBaru',
+            'tp.NamaLengkap',
+            'ts.NamaSatker',
+            'trs.TahunSKP',
+            'trs.RatingHasilKerja',
+            'trs.RatingPerilakuKerja',
+            'trs.PredikatKinerjaPegawai'
+        )
+        ->orderBy('trs.TahunSKP', 'desc')
+        ->orderBy('ts.NamaSatker', 'asc')
+        ->limit(10000) // ponytail: limit for memory-safe xlsx output
+        ->get();
+
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Data Kinerja SKP');
+
+        $headers = ['No', 'NIP', 'Nama Pegawai', 'Satuan Kerja', 'Tahun SKP', 'Rating Hasil Kerja', 'Rating Perilaku Kerja', 'Predikat Kinerja'];
+        $sheet->fromArray([$headers], null, 'A1');
+
+        $rows = [];
+        foreach ($data as $index => $item) {
+            $rows[] = [
+                $index + 1,
+                (string) $item->NIPBaru,
+                $item->NamaLengkap,
+                $item->NamaSatker ?? '-',
+                $item->TahunSKP,
+                $item->RatingHasilKerja ?? '-',
+                $item->RatingPerilakuKerja ?? '-',
+                $item->PredikatKinerjaPegawai ?? '-',
+            ];
+        }
+
+        if (!empty($rows)) {
+            $sheet->fromArray($rows, null, 'A2');
+        }
+
+        $highestRow = count($rows) + 1;
+        for ($r = 2; $r <= $highestRow; $r++) {
+            $sheet->getCell("B{$r}")->setValueExplicit($rows[$r - 2][1], \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+        }
+
+        $sheet->getStyle('A1:H1')->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => [
+                'fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
+                'startColor' => ['rgb' => '059669']
+            ],
+            'alignment' => [
+                'horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER,
+                'vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER,
+            ]
+        ]);
+
+        foreach (range('A', 'H') as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        $satkerLabel = $satkerData ? preg_replace('/[^a-zA-Z0-9_-]/', '_', $satkerData->NamaSatker) : 'SemuaSatker';
+        $fileName = 'Performance_SKP_' . $satkerLabel . '_' . ($filterTahun ?: '2022-2025') . '.xlsx';
+        $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+
+        return response()->streamDownload(function () use ($writer) {
+            $writer->save('php://output');
+        }, $fileName, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ]);
     }
 }

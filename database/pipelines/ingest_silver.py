@@ -1,15 +1,7 @@
 import os
 import sys
-import json
-import re
 from datetime import datetime
 from db_connection import get_connection
-
-def is_valid_nip(nip_val: str) -> bool:
-    if not nip_val:
-        return False
-    # NIP Validation: exactly 18 numeric digits
-    return bool(re.fullmatch(r'\d{18}', str(nip_val).strip()))
 
 def run_silver_transformation():
     print("==================================================")
@@ -41,77 +33,147 @@ def run_silver_transformation():
     # 2. Ingest dim_unit_kerja from tmst_satker
     print("--> 2. Transforming & Upserting dim_unit_kerja...")
     upsert_unit_sql = """
-    INSERT INTO dim_unit_kerja (id, nama_unit, created_at, updated_at)
+    INSERT INTO dim_unit_kerja (
+        id, nama_unit, kode_satker, id_pulau, blok_pulau,
+        id_lokasi, nama_lokasi, id_banding, nama_banding,
+        id_banding_lingkungan_peradilan, latitude, longitude,
+        created_at, updated_at
+    )
     SELECT 
         ts.IdSatker AS id,
         COALESCE(ts.NamaSatker, 'Satker Tanpa Nama') AS nama_unit,
+        ts.KodeSatker AS kode_satker,
+        ts.IdPulau AS id_pulau,
+        CASE 
+            WHEN ts.IdPulau IN ('1') THEN 'Sumatra'
+            WHEN ts.IdPulau IN ('2') THEN 'Jawa'
+            WHEN ts.IdPulau IN ('10', '9', '3') THEN 'Bali, NTB, NTT'
+            WHEN ts.IdPulau IN ('4') THEN 'Kalimantan'
+            WHEN ts.IdPulau IN ('5', '6') THEN 'Sulawesi-Maluku'
+            WHEN ts.IdPulau IN ('7') THEN 'Papua'
+            ELSE 'Lainnya'
+        END AS blok_pulau,
+        ts.IdLokasiKerja AS id_lokasi,
+        tl.NamaLokasi AS nama_lokasi,
+        ts.IdBanding AS id_banding,
+        ts2.NamaSatker AS nama_banding,
+        ts.IdBandingLingkunganPeradilan AS id_banding_lingkungan_peradilan,
+        ts.latitude_dec AS latitude,
+        ts.longitude_dec AS longitude,
         NOW() AS created_at,
         NOW() AS updated_at
     FROM sikep_data.tmst_satker ts
+    LEFT JOIN sikep_data.tref_lokasi tl ON ts.IdLokasiKerja = tl.IdLokasi
+    LEFT JOIN sikep_data.tmst_satker ts2 ON ts.IdBanding = ts2.IdSatker
     WHERE ts.IdSatker IS NOT NULL AND ts.IdSatker != ''
     ON DUPLICATE KEY UPDATE
         nama_unit = VALUES(nama_unit),
+        kode_satker = VALUES(kode_satker),
+        id_pulau = VALUES(id_pulau),
+        blok_pulau = VALUES(blok_pulau),
+        id_lokasi = VALUES(id_lokasi),
+        nama_lokasi = VALUES(nama_lokasi),
+        id_banding = VALUES(id_banding),
+        nama_banding = VALUES(nama_banding),
+        id_banding_lingkungan_peradilan = VALUES(id_banding_lingkungan_peradilan),
+        latitude = VALUES(latitude),
+        longitude = VALUES(longitude),
         updated_at = NOW();
     """
     cursor.execute(upsert_unit_sql)
     print(f"    ✓ dim_unit_kerja upserted: {cursor.rowcount} rows affected.")
 
-    # 3. Data Quality & Ingest dim_pegawai
-    print("--> 3. Validating & Transforming dim_pegawai...")
-    cursor.execute("""
-        SELECT IdPegawai, NIPBaru, NamaLengkap, JenisKelamin
-        FROM sikep_data.tmst_pegawai
-        WHERE IdPegawai IS NOT NULL AND TRIM(IdPegawai) != ''
-    """)
-    pegawai_rows = cursor.fetchall()
-    print(f"    Found {len(pegawai_rows)} pegawai records to evaluate.")
+    # 3. Data Quality Quarantine Log (Batch SQL)
+    print("--> 3. Checking Data Quality for quarantine...")
+    quarantine_sql = """
+    INSERT INTO quarantine_logs (file_name, raw_payload, reason, created_at, updated_at)
+    SELECT 
+        'tmst_pegawai',
+        CONCAT('{\"IdPegawai\":\"', IdPegawai, '\",\"NIPBaru\":\"', COALESCE(NIPBaru, ''), '\"}'),
+        CONCAT('INVALID_NIP_FORMAT: ''', COALESCE(NIPBaru, ''), ''' (Must be 18 digits)'),
+        NOW(), NOW()
+    FROM sikep_data.tmst_pegawai
+    WHERE NIPBaru IS NULL OR CHAR_LENGTH(TRIM(NIPBaru)) != 18 OR TRIM(NIPBaru) REGEXP '^[0-9]+$' = 0
+    LIMIT 500;
+    """
+    cursor.execute(quarantine_sql)
+    print(f"    ✓ quarantine_logs updated: {cursor.rowcount} anomalies logged.")
 
-    valid_pegawai = []
-    quarantine_entries = []
-
-    for row in pegawai_rows:
-        nip_cand = (row.get('NIPBaru') or '').strip()
-        id_peg = str(row.get('IdPegawai') or '').strip()
-        nama = (row.get('NamaLengkap') or 'Tanpa Nama').strip()
-        jk_raw = str(row.get('JenisKelamin') or '').strip()
-
-        # NIP validation (18 numeric digits)
-        if not is_valid_nip(nip_cand):
-            quarantine_entries.append((
-                'tmst_pegawai',
-                json.dumps({'IdPegawai': id_peg, 'NIPBaru': nip_cand, 'NamaLengkap': nama}),
-                f"INVALID_NIP_FORMAT: '{nip_cand}' (Must be exactly 18 digits)"
-            ))
-            # Fallback to IdPegawai for dimension tracking if NIP invalid
-            clean_nip = id_peg
-        else:
-            clean_nip = nip_cand
-
-        jk_clean = 'L' if jk_raw in ('1', 'L', 'Laki-laki', 'Pria') else ('P' if jk_raw in ('2', 'P', 'Perempuan', 'Wanita') else None)
-        valid_pegawai.append((clean_nip, nama, jk_clean))
-
-    # Log quarantine records (batch sample to prevent flooding)
-    if quarantine_entries:
-        print(f"    ⚠️ Quarantined {len(quarantine_entries)} corrupted/non-standard pegawai records.")
-        cursor.executemany("""
-            INSERT INTO quarantine_logs (file_name, raw_payload, reason, created_at, updated_at)
-            VALUES (%s, %s, %s, NOW(), NOW())
-        """, quarantine_entries[:500])
-
-    # Bulk Upsert dim_pegawai
+    # 4. Ingest dim_pegawai (Full Attribute & Tenure Transformation)
+    print("--> 4. Transforming & Upserting dim_pegawai...")
     upsert_pegawai_sql = """
-    INSERT INTO dim_pegawai (nip, nama, jenis_kelamin, created_at, updated_at)
-    VALUES (%s, %s, %s, NOW(), NOW())
+    INSERT INTO dim_pegawai (
+        nip, id_pegawai, nama, jenis_kelamin, tanggal_lahir,
+        kode_golongan, id_jabatan, nama_jabatan, is_jabatan_teknis,
+        id_tingkat_pendidikan, nama_pendidikan, urutan_pendidikan,
+        jenis_pegawai, status_pegawai, kode_unit, thn_masa_kerja,
+        kegemaran_hobi, ciri_khusus, nik, created_at, updated_at
+    )
+    SELECT 
+        COALESCE(NULLIF(TRIM(tp.NIPBaru), ''), TRIM(tp.IdPegawai)) AS nip,
+        TRIM(tp.IdPegawai) AS id_pegawai,
+        COALESCE(tp.NamaLengkap, 'Tanpa Nama') AS nama,
+        CASE 
+            WHEN tp.JenisKelamin IN ('1', 'L', 'Laki-laki', 'Pria') THEN 'L'
+            WHEN tp.JenisKelamin IN ('2', 'P', 'Perempuan', 'Wanita') THEN 'P'
+            ELSE NULL 
+        END AS jenis_kelamin,
+        NULLIF(tp.TanggalLahir, '0000-00-00') AS tanggal_lahir,
+        COALESCE(tgr.KodeGolonganRuang, tp.KodeGolonganRuang) AS kode_golongan,
+        tp.IdJabatan AS id_jabatan,
+        tj.NamaJabatan AS nama_jabatan,
+        COALESCE(tj.IsJabatanTeknis, 'N') AS is_jabatan_teknis,
+        tp.IdTingkatPendidikan AS id_tingkat_pendidikan,
+        ttp.NamaTingkatPendidikan AS nama_pendidikan,
+        COALESCE(ttp.UrutanTingkatPendidikan, 99) AS urutan_pendidikan,
+        COALESCE(tjp.NamaJenisPegawai, 'Pejabat Negara') AS jenis_pegawai,
+        tp.StatusPegawai AS status_pegawai,
+        tso.IdSatker AS kode_unit,
+        COALESCE(mk.ThnMasaKerja, 0) AS thn_masa_kerja,
+        tp.KegemaranHobi AS kegemaran_hobi,
+        tp.CiriKhusus AS ciri_khusus,
+        tp.NIK AS nik,
+        NOW() AS created_at,
+        NOW() AS updated_at
+    FROM sikep_data.tmst_pegawai tp
+    LEFT JOIN sikep_data.tmst_struktur_organisasi tso ON tp.IdStrukturOrganisasi = tso.IdRefStrukturOrganisasi
+    LEFT JOIN sikep_data.tref_jabatan tj ON tp.IdJabatan = tj.IdNamaJabatan
+    LEFT JOIN sikep_data.tref_jenis_pegawai tjp ON tp.JenisPegawai = tjp.IdJenisPegawai
+    LEFT JOIN sikep_data.tref_tingkat_pendidikan ttp ON tp.IdTingkatPendidikan = ttp.IdRefTingkatPendidikan
+    LEFT JOIN sikep_data.tref_golongan_ruang tgr ON tp.KodeGolonganRuang = tgr.IdGolonganRuang
+    LEFT JOIN (
+        SELECT IdPegawai, TIMESTAMPDIFF(YEAR, MIN(TMTJabatanMulai), NOW()) AS ThnMasaKerja
+        FROM sikep_data.trans_riwayat_jabatan
+        WHERE TMTJabatanMulai IS NOT NULL AND TMTJabatanMulai != '0000-00-00'
+        GROUP BY IdPegawai
+    ) mk ON tp.IdPegawai = mk.IdPegawai
+    WHERE tp.IdPegawai IS NOT NULL AND TRIM(tp.IdPegawai) != ''
     ON DUPLICATE KEY UPDATE
+        id_pegawai = VALUES(id_pegawai),
         nama = VALUES(nama),
         jenis_kelamin = VALUES(jenis_kelamin),
+        tanggal_lahir = VALUES(tanggal_lahir),
+        kode_golongan = VALUES(kode_golongan),
+        id_jabatan = VALUES(id_jabatan),
+        nama_jabatan = VALUES(nama_jabatan),
+        is_jabatan_teknis = VALUES(is_jabatan_teknis),
+        id_tingkat_pendidikan = VALUES(id_tingkat_pendidikan),
+        nama_pendidikan = VALUES(nama_pendidikan),
+        urutan_pendidikan = VALUES(urutan_pendidikan),
+        jenis_pegawai = VALUES(jenis_pegawai),
+        status_pegawai = VALUES(status_pegawai),
+        kode_unit = VALUES(kode_unit),
+        thn_masa_kerja = VALUES(thn_masa_kerja),
+        kegemaran_hobi = VALUES(kegemaran_hobi),
+        ciri_khusus = VALUES(ciri_khusus),
+        nik = VALUES(nik),
         updated_at = NOW();
     """
-    cursor.executemany(upsert_pegawai_sql, valid_pegawai)
-    print(f"    ✓ dim_pegawai upserted: {len(valid_pegawai)} records processed.")
+    cursor.execute(upsert_pegawai_sql)
+    print(f"    ✓ dim_pegawai upserted: {cursor.rowcount} records processed.")
 
-    # 4. Ingest fact_sikep_transaksi (Hybrid Sync - protect WEB_CRUD)
-    print("--> 4. Upserting fact_sikep_transaksi (Protecting WEB_CRUD)...")
+    # 5. Ingest fact_sikep_transaksi (Hybrid Sync - protect WEB_CRUD)
+    print("--> 5. Upserting fact_sikep_transaksi (Protecting WEB_CRUD)...")
     upsert_fact_sql = """
     INSERT INTO fact_sikep_transaksi (nip, kode_unit, skor_kinerja, golongan, sumber_data, created_at, updated_at)
     SELECT 

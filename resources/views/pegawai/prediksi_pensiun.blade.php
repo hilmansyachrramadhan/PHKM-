@@ -27,15 +27,23 @@
     </div>
 
     {{-- Header UI Emerald (Versi UI yang lo suka) --}}
-    <div class="bg-emerald-700 p-5 rounded-t-[30px] flex items-center gap-3 text-white shadow-lg">
-        <div class="bg-white/20 p-2 rounded-lg">
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 002-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
-            </svg>
+    <div class="bg-emerald-700 p-5 rounded-t-[30px] flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-white shadow-lg">
+        <div class="flex items-center gap-3">
+            <div class="bg-white/20 p-2 rounded-lg">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 002-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+                </svg>
+            </div>
+            <h2 class="text-sm font-black uppercase tracking-widest">
+                Rincian Individu Pensiun Tahun {{ $selected_tahun }}
+            </h2>
         </div>
-        <h2 class="text-sm font-black uppercase tracking-widest">
-            Rincian Individu Pensiun Tahun {{ $selected_tahun }}
-        </h2>
+        <a href="{{ route('pensiun.export', request()->query()) }}" class="inline-flex items-center gap-2 px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-xl font-black text-xs uppercase tracking-wider transition-all border border-white/20 shadow-sm">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-emerald-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            Export to Excel
+        </a>
     </div>
 
     {{-- SISTEM FILTER --}}
@@ -50,6 +58,7 @@
             <div class="md:col-span-4">
                 <label class="text-[10px] font-black text-slate-400 uppercase mb-2 block tracking-[0.2em]">Satuan Kerja</label>
                 <select name="satker" id="selectSatker" class="w-full">
+                    <option value="">-- Semua Satuan Kerja --</option>
                     @foreach($list_satker as $s)
                     <option value="{{ $s->IdSatker }}" {{ $selected_satker == $s->IdSatker ? 'selected' : '' }}>
                         {{ $s->NamaSatker }}
@@ -140,6 +149,8 @@
 <script>
     $(document).ready(function() {
         $('#selectSatker').select2({
+            placeholder: "-- Semua Satuan Kerja --",
+            allowClear: true,
             width: '100%'
         });
 
