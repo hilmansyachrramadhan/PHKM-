@@ -46,6 +46,10 @@ class RunDataPipeline extends Command
         }
         $this->info(trim($res3->output()));
 
+        // ponytail: flush application cache so dashboard immediately reflects latest pipeline batch
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->info('⚡ Application cache cleared (Dashboard, Performance, Pensiun synchronized).');
+
         $this->newLine();
         $this->info('✅ Full Medallion Pipeline executed successfully!');
         return 0;

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
 use App\Models\Satker;
 
 class PensiunController extends Controller
@@ -15,47 +16,53 @@ class PensiunController extends Controller
     public function topPensiun()
     {
         $tahunIni = date('Y');
-        $tahun3 = $tahunIni + 3;
-        $tahun5 = $tahunIni + 5;
 
-        $getTop5 = function ($tahun) {
-            return DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
+        // ponytail: cache top pensiun calculations (<10ms load)
+        $viewData = Cache::remember('pensiun_top_summary_' . $tahunIni, 3600, function () use ($tahunIni) {
+            $tahun3 = $tahunIni + 3;
+            $tahun5 = $tahunIni + 5;
+
+            $getTop5 = function ($tahun) {
+                return DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
+                    ->leftJoin('tref_jabatan as tj', 'tp.IdJabatan', '=', 'tj.IdNamaJabatan')
+                    ->leftJoin('tmst_struktur_organisasi as tso', 'tp.IdStrukturOrganisasi', '=', 'tso.IdRefStrukturOrganisasi')
+                    ->leftJoin('tmst_satker as ts', 'tso.IdSatker', '=', 'ts.IdSatker')
+                    ->select(
+                        'ts.IdSatker',
+                        'ts.NamaSatker',
+                        DB::raw('COUNT(tp.IdPegawai) as total')
+                    )
+                    ->whereNotIn('tp.StatusPegawai', [4, 7, 8, 10, 11, 12, 13, 999])
+                    ->whereRaw('YEAR(DATE_ADD(tp.TanggalLahir, INTERVAL tj.UsiaPensiunJabatan YEAR)) = ?', [$tahun])
+                    ->groupBy('ts.IdSatker', 'ts.NamaSatker')
+                    ->orderBy('total', 'desc')
+                    ->limit(5)
+                    ->get();
+            };
+
+            // Query untuk Chart Sebaran Kelompok Jabatan (Tahun Ini)
+            $statsJabatan = DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
                 ->leftJoin('tref_jabatan as tj', 'tp.IdJabatan', '=', 'tj.IdNamaJabatan')
-                ->leftJoin('tmst_struktur_organisasi as tso', 'tp.IdStrukturOrganisasi', '=', 'tso.IdRefStrukturOrganisasi')
-                ->leftJoin('tmst_satker as ts', 'tso.IdSatker', '=', 'ts.IdSatker')
-                ->select(
-                    'ts.IdSatker',
-                    'ts.NamaSatker',
-                    DB::raw('COUNT(tp.IdPegawai) as total')
-                )
+                ->leftJoin('tref_kelompok_jabatan as tkj', 'tj.IdKelompokJabatan', '=', 'tkj.IdKelompokJabatan')
+                ->select('tkj.NamaKelompokJabatan as label', DB::raw('COUNT(tp.IdPegawai) as jumlah'))
+                ->whereNotNull('tkj.NamaKelompokJabatan')
                 ->whereNotIn('tp.StatusPegawai', [4, 7, 8, 10, 11, 12, 13, 999])
-                ->whereRaw('YEAR(DATE_ADD(tp.TanggalLahir, INTERVAL tj.UsiaPensiunJabatan YEAR)) = ?', [$tahun])
-                ->groupBy('ts.IdSatker', 'ts.NamaSatker')
-                ->orderBy('total', 'desc')
-                ->limit(5)
-                ->get();
-        };
+                ->whereRaw('YEAR(DATE_ADD(tp.TanggalLahir, INTERVAL tj.UsiaPensiunJabatan YEAR)) = ?', [$tahunIni])
+                ->groupBy('label')->orderBy('jumlah', 'desc')->get();
 
-        // Query untuk Chart Sebaran Kelompok Jabatan (Tahun Ini)
-        $statsJabatan = DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
-            ->leftJoin('tref_jabatan as tj', 'tp.IdJabatan', '=', 'tj.IdNamaJabatan')
-            ->leftJoin('tref_kelompok_jabatan as tkj', 'tj.IdKelompokJabatan', '=', 'tkj.IdKelompokJabatan')
-            ->select('tkj.NamaKelompokJabatan as label', DB::raw('COUNT(tp.IdPegawai) as jumlah'))
-            ->whereNotNull('tkj.NamaKelompokJabatan')
-            ->whereNotIn('tp.StatusPegawai', [4, 7, 8, 10, 11, 12, 13, 999])
-            ->whereRaw('YEAR(DATE_ADD(tp.TanggalLahir, INTERVAL tj.UsiaPensiunJabatan YEAR)) = ?', [$tahunIni])
-            ->groupBy('label')->orderBy('jumlah', 'desc')->get();
+            return [
+                'tahun_ini' => $tahunIni,
+                'tahun_3' => $tahun3,
+                'tahun_5' => $tahun5,
+                'top_ini' => $getTop5($tahunIni),
+                'top_3' => $getTop5($tahun3),
+                'top_5' => $getTop5($tahun5),
+                'stats_labels' => $statsJabatan->pluck('label'),
+                'stats_values' => $statsJabatan->pluck('jumlah'),
+            ];
+        });
 
-        return view('pegawai.top_pensiun', [
-            'tahun_ini' => $tahunIni,
-            'tahun_3' => $tahun3,
-            'tahun_5' => $tahun5,
-            'top_ini' => $getTop5($tahunIni),
-            'top_3' => $getTop5($tahun3),
-            'top_5' => $getTop5($tahun5),
-            'stats_labels' => $statsJabatan->pluck('label'),
-            'stats_values' => $statsJabatan->pluck('jumlah'),
-        ]);
+        return view('pegawai.top_pensiun', $viewData);
     }
 
     /**

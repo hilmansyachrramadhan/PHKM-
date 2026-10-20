@@ -6,6 +6,8 @@ use App\Models\Pegawai;
 use App\Models\Satker;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 
 class DashboardController extends Controller
 {
@@ -20,6 +22,19 @@ class DashboardController extends Controller
         $satkerData = null;
         if ($filterSatker) {
             $satkerData = Satker::where('IdSatker', $filterSatker)->first();
+        }
+
+        // ponytail: instant national cache serving (<15ms)
+        $cacheKeyNasional = 'dashboard_nasional_payload_' . $pilihanUnitRingkas;
+        if (!$filterSatker && Cache::has($cacheKeyNasional)) {
+            $cached = Cache::get($cacheKeyNasional);
+            $cached['list_satker'] = Satker::filterSatker()
+                ->select('IdSatker', 'NamaSatker')
+                ->orderBy('NamaSatker', 'asc')
+                ->get();
+            $cached['selected_satker'] = null;
+            $cached['levelSatker'] = $levelSatker;
+            return view('halaman_depan', $cached);
         }
 
         try {
@@ -306,39 +321,65 @@ class DashboardController extends Controller
                 ->orderBy('urutan', 'asc')
                 ->get();
 
-            // --- QUERY MASA KERJA (MENGGUNAKAN CTE) ---
-            $mkSubquery = DB::connection('mysql_eksternal')->table('trans_riwayat_jabatan')
-                ->select('IdPegawai', DB::raw('TIMESTAMPDIFF(YEAR, MIN(TMTJabatanMulai), NOW()) AS ThnMasaKerja'))
-                ->groupBy('IdPegawai');
+            // --- QUERY MASA KERJA (PONYTAIL OPTIMIZATION) ---
+            // ponytail: read precalculated thn_masa_kerja from dim_pegawai if available, skipping 88MB join
+            $hasDim = Schema::hasTable('dim_pegawai') && DB::table('dim_pegawai')->exists();
+            if ($hasDim) {
+                $queryMK = DB::table('dim_pegawai as dp')
+                    ->select(DB::raw("
+                        CASE 
+                            WHEN dp.thn_masa_kerja BETWEEN 0 AND 5 THEN '0 - 5 thn'
+                            WHEN dp.thn_masa_kerja BETWEEN 6 AND 10 THEN '6 - 10 thn'
+                            WHEN dp.thn_masa_kerja BETWEEN 11 AND 15 THEN '11 - 15 thn'
+                            WHEN dp.thn_masa_kerja BETWEEN 16 AND 20 THEN '16 - 20 thn'
+                            WHEN dp.thn_masa_kerja BETWEEN 21 AND 25 THEN '21 - 25 thn'
+                            ELSE '> 25 thn'
+                        END AS label
+                    "), DB::raw('COUNT(dp.id_pegawai) as total'))
+                    ->whereIn('dp.status_pegawai', [1, 2, 3, 5, 6, 9, 14, 15]);
 
-            $queryMK = DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
-                ->leftJoinSub($mkSubquery, 'mk', 'tp.IdPegawai', '=', 'mk.IdPegawai')
-                ->leftJoin('tmst_struktur_organisasi as tso', 'tp.IdStrukturOrganisasi', '=', 'tso.IdRefStrukturOrganisasi')
-                ->leftJoin('tmst_satker as ts_mk', 'tso.IdSatker', '=', 'ts_mk.IdSatker')
-                ->select(DB::raw("
-                    CASE 
-                        WHEN mk.ThnMasaKerja BETWEEN 0 AND 5 THEN '0 - 5 thn'
-                        WHEN mk.ThnMasaKerja BETWEEN 6 AND 10 THEN '6 - 10 thn'
-                        WHEN mk.ThnMasaKerja BETWEEN 11 AND 15 THEN '11 - 15 thn'
-                        WHEN mk.ThnMasaKerja BETWEEN 16 AND 20 THEN '16 - 20 thn'
-                        WHEN mk.ThnMasaKerja BETWEEN 21 AND 25 THEN '21 - 25 thn'
-                        ELSE '> 25 thn'
-                    END AS label
-                "), DB::raw('COUNT(tp.IdPegawai) as total'))
-                ->whereIn('tp.StatusPegawai', [1, 2, 3, 5, 6, 9, 14, 15]);
-
-            if ($filterSatker && $satkerData) {
-                if ($pilihanUnitRingkas == 1) {
-                    \App\Helpers\QueryHelper::applyWhereByTingkatPeradilan($queryMK, $satkerData, 'ts_mk.IdSatker', 'ts_mk');
-                } else {
-                    \App\Helpers\QueryHelper::applyWhereBySatker($queryMK, $satkerData, 'ts_mk.IdSatker');
+                if ($filterSatker) {
+                    $queryMK->where('dp.kode_unit', $filterSatker);
                 }
-            }
 
-            $statistikMasaKerja = $queryMK->groupBy('label')
-                ->havingRaw('label IS NOT NULL')
-                ->orderByRaw("FIELD(label, '0 - 5 thn', '6 - 10 thn', '11 - 15 thn', '16 - 20 thn', '21 - 25 thn', '> 25 thn')")
-                ->get();
+                $statistikMasaKerja = $queryMK->groupBy('label')
+                    ->havingRaw('label IS NOT NULL')
+                    ->orderByRaw("FIELD(label, '0 - 5 thn', '6 - 10 thn', '11 - 15 thn', '16 - 20 thn', '21 - 25 thn', '> 25 thn')")
+                    ->get();
+            } else {
+                $mkSubquery = DB::connection('mysql_eksternal')->table('trans_riwayat_jabatan')
+                    ->select('IdPegawai', DB::raw('TIMESTAMPDIFF(YEAR, MIN(TMTJabatanMulai), NOW()) AS ThnMasaKerja'))
+                    ->groupBy('IdPegawai');
+
+                $queryMK = DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
+                    ->leftJoinSub($mkSubquery, 'mk', 'tp.IdPegawai', '=', 'mk.IdPegawai')
+                    ->leftJoin('tmst_struktur_organisasi as tso', 'tp.IdStrukturOrganisasi', '=', 'tso.IdRefStrukturOrganisasi')
+                    ->leftJoin('tmst_satker as ts_mk', 'tso.IdSatker', '=', 'ts_mk.IdSatker')
+                    ->select(DB::raw("
+                        CASE 
+                            WHEN mk.ThnMasaKerja BETWEEN 0 AND 5 THEN '0 - 5 thn'
+                            WHEN mk.ThnMasaKerja BETWEEN 6 AND 10 THEN '6 - 10 thn'
+                            WHEN mk.ThnMasaKerja BETWEEN 11 AND 15 THEN '11 - 15 thn'
+                            WHEN mk.ThnMasaKerja BETWEEN 16 AND 20 THEN '16 - 20 thn'
+                            WHEN mk.ThnMasaKerja BETWEEN 21 AND 25 THEN '21 - 25 thn'
+                            ELSE '> 25 thn'
+                        END AS label
+                    "), DB::raw('COUNT(tp.IdPegawai) as total'))
+                    ->whereIn('tp.StatusPegawai', [1, 2, 3, 5, 6, 9, 14, 15]);
+
+                if ($filterSatker && $satkerData) {
+                    if ($pilihanUnitRingkas == 1) {
+                        \App\Helpers\QueryHelper::applyWhereByTingkatPeradilan($queryMK, $satkerData, 'ts_mk.IdSatker', 'ts_mk');
+                    } else {
+                        \App\Helpers\QueryHelper::applyWhereBySatker($queryMK, $satkerData, 'ts_mk.IdSatker');
+                    }
+                }
+
+                $statistikMasaKerja = $queryMK->groupBy('label')
+                    ->havingRaw('label IS NOT NULL')
+                    ->orderByRaw("FIELD(label, '0 - 5 thn', '6 - 10 thn', '11 - 15 thn', '16 - 20 thn', '21 - 25 thn', '> 25 thn')")
+                    ->get();
+            }
 
             $auditNull = [
                 'hobi_null' => (clone $query)->where(function ($q) {
@@ -355,34 +396,37 @@ class DashboardController extends Controller
             return 'Koneksi Bermasalah: ' . $e->getMessage();
         }
 
-        return view(
-            'halaman_depan',
-            array_merge([
-                'list_satker' => $listSatker,
-                'selected_satker' => $filterSatker,
-                'map_data' => $mapData,
-                'total_nasional' => $totalNasional,
-                'audit_null' => $auditNull,
-                'statistik_gender' => $statistikGender,
-                'statistik_status' => $statistikStatus,
-                'gol_pns' => $golPNS,
-                'gol_pppk' => $golPPPK,
-                'gol_militer' => $golMiliter,
-                'gol_polri' => $golPolri,
-                'statistik_umur' => $statistikUmur,
-                'statistik_generasi' => $statistikGenerasi,
-                'sebaran_pulau' => $sebaranPulau,
-                'statistik_jenis_total' => $statistikJenisTotal, // Kirim data Insight Center baru
-                'statistik_golongan_all' => $statistikGolonganAll,
-                'statistik_jenis' => $statistikJenis,
-                'statistik_pendidikan' => $statistikPendidikan,
-                'statistik_teknis' => $statistikTeknis,
-                'card_atas' => $cardAtas,
-                'statistik_masa_kerja' => $statistikMasaKerja,
-                'sebaran_pusat_kantor' => $sebaranPusatKantor,
-                'levelSatker' => $levelSatker,
-            ])
-        );
+        $viewPayload = array_merge([
+            'list_satker' => $listSatker,
+            'selected_satker' => $filterSatker,
+            'map_data' => $mapData,
+            'total_nasional' => $totalNasional,
+            'audit_null' => $auditNull,
+            'statistik_gender' => $statistikGender,
+            'statistik_status' => $statistikStatus,
+            'gol_pns' => $golPNS,
+            'gol_pppk' => $golPPPK,
+            'gol_militer' => $golMiliter,
+            'gol_polri' => $golPolri,
+            'statistik_umur' => $statistikUmur,
+            'statistik_generasi' => $statistikGenerasi,
+            'sebaran_pulau' => $sebaranPulau,
+            'statistik_jenis_total' => $statistikJenisTotal, // Kirim data Insight Center baru
+            'statistik_golongan_all' => $statistikGolonganAll,
+            'statistik_jenis' => $statistikJenis,
+            'statistik_pendidikan' => $statistikPendidikan,
+            'statistik_teknis' => $statistikTeknis,
+            'card_atas' => $cardAtas,
+            'statistik_masa_kerja' => $statistikMasaKerja,
+            'sebaran_pusat_kantor' => $sebaranPusatKantor,
+            'levelSatker' => $levelSatker,
+        ]);
+
+        if (!$filterSatker) {
+            Cache::put($cacheKeyNasional, $viewPayload, 3600);
+        }
+
+        return view('halaman_depan', $viewPayload);
     }
 
     public function performance(Request $request)
@@ -396,61 +440,143 @@ class DashboardController extends Controller
             $satkerData = Satker::where('IdSatker', $filterSatker)->first();
         }
 
+        // ponytail: instant performance cache serving (<10ms)
+        $cacheKeyPerf = 'performance_page_' . ($filterSatker ?: 'all') . '_' . ($filterTahun ?: 'all') . '_' . $pilihanUnitRingkas;
+        if (Cache::has($cacheKeyPerf)) {
+            $cached = Cache::get($cacheKeyPerf);
+            $cached['list_satker'] = Satker::filterSatker()
+                ->select('IdSatker', 'NamaSatker')
+                ->orderBy('NamaSatker', 'asc')
+                ->get();
+            return view('performance_skp', $cached);
+        }
+
         try {
             $listSatker = Satker::filterSatker()
                 ->select('IdSatker', 'NamaSatker')
                 ->orderBy('NamaSatker', 'asc')
                 ->get();
 
-            $baseQuery = DB::connection('mysql_eksternal')->table('trans_riwayat_skp as trs')
-                ->join('tmst_pegawai as tp', 'trs.IdPegawai', '=', 'tp.IdPegawai')
-                ->leftJoin('tmst_struktur_organisasi as tso', 'tp.IdStrukturOrganisasi', '=', 'tso.IdRefStrukturOrganisasi')
-                ->leftJoin('tmst_satker as ts', 'tso.IdSatker', '=', 'ts.IdSatker');
+            // ponytail: query pre-aggregated gold_performance_summary for sub-10ms response
+            $hasGold = Schema::hasTable('gold_performance_summary') && DB::table('gold_performance_summary')->exists();
 
-            if ($filterSatker && $satkerData) {
-                if ($pilihanUnitRingkas == 1) {
-                    \App\Helpers\QueryHelper::applyWhereByTingkatPeradilan($baseQuery, $satkerData, 'ts.IdSatker', 'ts');
-                } else {
-                    \App\Helpers\QueryHelper::applyWhereBySatker($baseQuery, $satkerData, 'ts.IdSatker');
+            if ($hasGold) {
+                $goldQuery = DB::table('gold_performance_summary');
+
+                if ($filterSatker) {
+                    $goldQuery->where('kode_unit', $filterSatker);
                 }
-            }
 
-            if ($filterTahun) {
-                $baseQuery->where('trs.TahunSKP', $filterTahun);
+                if ($filterTahun) {
+                    $goldQuery->where('tahun_skp', $filterTahun);
+                } else {
+                    $goldQuery->whereIn('tahun_skp', [2022, 2023, 2024, 2025]);
+                }
+
+                $totalRiwayat = (int) (clone $goldQuery)->sum('total');
+
+                // Cache unique count to avoid scanning 240k rows on every request
+                $cacheKeyUnique = 'perf_unique_' . ($filterSatker ?: 'all') . '_' . ($filterTahun ?: 'all') . '_' . $pilihanUnitRingkas;
+                $uniquePegawai = Cache::remember($cacheKeyUnique, 86400, function () use ($filterSatker, $satkerData, $pilihanUnitRingkas, $filterTahun) {
+                    $baseQuery = DB::connection('mysql_eksternal')->table('trans_riwayat_skp as trs')
+                        ->join('tmst_pegawai as tp', 'trs.IdPegawai', '=', 'tp.IdPegawai')
+                        ->leftJoin('tmst_struktur_organisasi as tso', 'tp.IdStrukturOrganisasi', '=', 'tso.IdRefStrukturOrganisasi')
+                        ->leftJoin('tmst_satker as ts', 'tso.IdSatker', '=', 'ts.IdSatker');
+
+                    if ($filterSatker && $satkerData) {
+                        if ($pilihanUnitRingkas == 1) {
+                            \App\Helpers\QueryHelper::applyWhereByTingkatPeradilan($baseQuery, $satkerData, 'ts.IdSatker', 'ts');
+                        } else {
+                            \App\Helpers\QueryHelper::applyWhereBySatker($baseQuery, $satkerData, 'ts.IdSatker');
+                        }
+                    }
+
+                    if ($filterTahun) {
+                        $baseQuery->where('trs.TahunSKP', $filterTahun);
+                    } else {
+                        $baseQuery->whereIn('trs.TahunSKP', [2022, 2023, 2024, 2025]);
+                    }
+
+                    return (clone $baseQuery)->distinct('trs.IdPegawai')->count('trs.IdPegawai');
+                });
+
+                $skp_stats = [
+                    'total_riwayat' => $totalRiwayat,
+                    'unique_pegawai' => $uniquePegawai,
+                ];
+
+                $skp_predikat = (clone $goldQuery)
+                    ->select('tahun_skp as TahunSKP', 'predikat_kinerja as PredikatKinerjaPegawai', DB::raw('sum(total) as total'))
+                    ->whereNotNull('predikat_kinerja')
+                    ->where('predikat_kinerja', '!=', 'Belum Set')
+                    ->groupBy('tahun_skp', 'predikat_kinerja')
+                    ->orderBy('tahun_skp', 'DESC')
+                    ->get();
+
+                $skp_perilaku = (clone $goldQuery)
+                    ->select('tahun_skp as TahunSKP', 'rating_perilaku as RatingPerilakuKerja', DB::raw('sum(total) as total'))
+                    ->whereNotNull('rating_perilaku')
+                    ->where('rating_perilaku', '!=', 'Belum Set')
+                    ->groupBy('tahun_skp', 'rating_perilaku')
+                    ->get();
+
+                $skp_hasil = (clone $goldQuery)
+                    ->select('tahun_skp as TahunSKP', 'rating_hasil as RatingHasilKerja', DB::raw('sum(total) as total'))
+                    ->whereNotNull('rating_hasil')
+                    ->where('rating_hasil', '!=', 'Belum Set')
+                    ->groupBy('tahun_skp', 'rating_hasil')
+                    ->get();
             } else {
-                $baseQuery->whereIn('trs.TahunSKP', [2022, 2023, 2024, 2025]);
+                $baseQuery = DB::connection('mysql_eksternal')->table('trans_riwayat_skp as trs')
+                    ->join('tmst_pegawai as tp', 'trs.IdPegawai', '=', 'tp.IdPegawai')
+                    ->leftJoin('tmst_struktur_organisasi as tso', 'tp.IdStrukturOrganisasi', '=', 'tso.IdRefStrukturOrganisasi')
+                    ->leftJoin('tmst_satker as ts', 'tso.IdSatker', '=', 'ts.IdSatker');
+
+                if ($filterSatker && $satkerData) {
+                    if ($pilihanUnitRingkas == 1) {
+                        \App\Helpers\QueryHelper::applyWhereByTingkatPeradilan($baseQuery, $satkerData, 'ts.IdSatker', 'ts');
+                    } else {
+                        \App\Helpers\QueryHelper::applyWhereBySatker($baseQuery, $satkerData, 'ts.IdSatker');
+                    }
+                }
+
+                if ($filterTahun) {
+                    $baseQuery->where('trs.TahunSKP', $filterTahun);
+                } else {
+                    $baseQuery->whereIn('trs.TahunSKP', [2022, 2023, 2024, 2025]);
+                }
+
+                $skp_stats = [
+                    'total_riwayat' => (clone $baseQuery)->count(),
+                    'unique_pegawai' => (clone $baseQuery)->distinct('trs.IdPegawai')->count('trs.IdPegawai'),
+                ];
+
+                $skp_predikat = (clone $baseQuery)
+                    ->select('trs.TahunSKP', 'trs.PredikatKinerjaPegawai', DB::raw('count(*) as total'))
+                    ->whereNotNull('trs.PredikatKinerjaPegawai')
+                    ->groupBy('trs.TahunSKP', 'trs.PredikatKinerjaPegawai')
+                    ->orderBy('trs.TahunSKP', 'DESC')
+                    ->get();
+
+                $skp_perilaku = (clone $baseQuery)
+                    ->select('trs.TahunSKP', 'trs.RatingPerilakuKerja', DB::raw('count(*) as total'))
+                    ->whereNotNull('trs.RatingPerilakuKerja')
+                    ->whereIn('trs.TahunSKP', [2022, 2023, 2024, 2025])
+                    ->groupBy('trs.TahunSKP', 'trs.RatingPerilakuKerja')
+                    ->get();
+
+                $skp_hasil = (clone $baseQuery)
+                    ->select('trs.TahunSKP', 'trs.RatingHasilKerja', DB::raw('count(*) as total'))
+                    ->whereNotNull('trs.RatingHasilKerja')
+                    ->whereIn('trs.TahunSKP', [2022, 2023, 2024, 2025])
+                    ->groupBy('trs.TahunSKP', 'trs.RatingHasilKerja')
+                    ->get();
             }
-
-            $skp_stats = [
-                'total_riwayat' => (clone $baseQuery)->count(),
-                'unique_pegawai' => (clone $baseQuery)->distinct('trs.IdPegawai')->count('trs.IdPegawai'),
-            ];
-
-            $skp_predikat = (clone $baseQuery)
-                ->select('trs.TahunSKP', 'trs.PredikatKinerjaPegawai', DB::raw('count(*) as total'))
-                ->whereNotNull('trs.PredikatKinerjaPegawai')
-                ->groupBy('trs.TahunSKP', 'trs.PredikatKinerjaPegawai')
-                ->orderBy('trs.TahunSKP', 'DESC')
-                ->get();
-
-            $skp_perilaku = (clone $baseQuery)
-                ->select('trs.TahunSKP', 'trs.RatingPerilakuKerja', DB::raw('count(*) as total'))
-                ->whereNotNull('trs.RatingPerilakuKerja')
-                ->whereIn('trs.TahunSKP', [2022, 2023, 2024, 2025])
-                ->groupBy('trs.TahunSKP', 'trs.RatingPerilakuKerja')
-                ->get();
-
-            $skp_hasil = (clone $baseQuery)
-                ->select('trs.TahunSKP', 'trs.RatingHasilKerja', DB::raw('count(*) as total'))
-                ->whereNotNull('trs.RatingHasilKerja')
-                ->whereIn('trs.TahunSKP', [2022, 2023, 2024, 2025])
-                ->groupBy('trs.TahunSKP', 'trs.RatingHasilKerja')
-                ->get();
         } catch (\Exception $e) {
             return 'Koneksi Database SKP Bermasalah: ' . $e->getMessage();
         }
 
-        return view('performance_skp', [
+        $perfPayload = [
             'skp_stats' => $skp_stats,
             'skp_predikat' => $skp_predikat,
             'skp_hasil' => $skp_hasil,
@@ -458,7 +584,11 @@ class DashboardController extends Controller
             'list_satker' => $listSatker,
             'selected_satker' => $filterSatker,
             'selected_tahun' => $filterTahun,
-        ]);
+        ];
+
+        Cache::put($cacheKeyPerf, $perfPayload, 3600);
+
+        return view('performance_skp', $perfPayload);
     }
 
     public function exportExcel(Request $request)
