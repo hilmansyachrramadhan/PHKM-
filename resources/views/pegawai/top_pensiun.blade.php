@@ -32,16 +32,16 @@
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-12">
     @php
         $sections = [
-            ['title' => "Tahun Ini ($tahun_ini)", 'data' => $top_ini, 'color' => 'emerald', 'bg' => 'bg-emerald-50', 'year' => $tahun_ini],
-            ['title' => "3 Tahun Lagi ($tahun_3)", 'data' => $top_3, 'color' => 'amber', 'bg' => 'bg-amber-50', 'year' => $tahun_3],
-            ['title' => "5 Tahun Lagi ($tahun_5)", 'data' => $top_5, 'color' => 'rose', 'bg' => 'bg-rose-50', 'year' => $tahun_5]
+            ['key' => 'top_ini', 'title' => "Tahun Ini ($tahun_ini)", 'data' => $top_ini, 'color' => 'emerald', 'bg' => 'bg-emerald-50', 'year' => $tahun_ini, 'yearKey' => 'tahun_ini'],
+            ['key' => 'top_3', 'title' => "3 Tahun Lagi ($tahun_3)", 'data' => $top_3, 'color' => 'amber', 'bg' => 'bg-amber-50', 'year' => $tahun_3, 'yearKey' => 'tahun_3'],
+            ['key' => 'top_5', 'title' => "5 Tahun Lagi ($tahun_5)", 'data' => $top_5, 'color' => 'rose', 'bg' => 'bg-rose-50', 'year' => $tahun_5, 'yearKey' => 'tahun_5']
         ];
     @endphp
 
     @foreach($sections as $s)
-    <div class="bg-white p-8 rounded-[45px] border border-slate-100 shadow-sm transition-all hover:shadow-md">
+    <div class="bg-white p-5 sm:p-8 rounded-3xl lg:rounded-[45px] border border-slate-100 shadow-sm transition-all hover:shadow-md">
         <h3 class="text-[10px] font-black text-slate-400 uppercase tracking-[0.3em] mb-8 text-center">{{ $s['title'] }}</h3>
-        <div class="space-y-4">
+        <div id="list-{{ $s['key'] }}" class="space-y-4">
             @forelse($s['data'] as $index => $item)
             <div onclick="showDetail('{{ $item->IdSatker }}', '{{ $item->NamaSatker }}', '{{ $s['year'] }}')" 
                  class="p-5 rounded-3xl {{ $s['bg'] }} border border-transparent hover:border-{{ $s['color'] }}-200 hover:bg-white transition-all group cursor-pointer">
@@ -66,12 +66,12 @@
 </div>
 
 {{-- CHART SEBARAN --}}
-<div class="bg-white p-10 rounded-[45px] border border-slate-100 shadow-sm mb-12">
-    <div class="mb-10">
-        <h3 class="text-2xl font-black text-slate-800 uppercase tracking-tighter italic">Sebaran Kelompok Jabatan</h3>
+<div class="bg-white p-5 sm:p-8 lg:p-10 rounded-3xl lg:rounded-[45px] border border-slate-100 shadow-sm mb-8 lg:mb-12">
+    <div class="mb-6 lg:mb-10">
+        <h3 class="text-xl sm:text-2xl font-black text-slate-800 uppercase tracking-tighter italic">Sebaran Kelompok Jabatan</h3>
         <p class="text-slate-400 text-sm font-medium">Statistik nasional purna bakti tahun {{ $tahun_ini }}</p>
     </div>
-    <div class="h-[600px] w-full">
+    <div class="h-[380px] sm:h-[600px] w-full">
         <canvas id="chartJabatanPensiun"></canvas>
     </div>
 </div>
@@ -90,8 +90,8 @@
                 <button onclick="closeModal()" class="h-10 w-10 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 transition-all text-xl">✕</button>
             </div>
             
-            <div class="p-8">
-                <div class="max-h-[500px] overflow-y-auto pr-2 custom-scroll">
+            <div class="p-4 sm:p-8">
+                <div class="max-h-[500px] overflow-y-auto overflow-x-auto pr-2 custom-scroll">
                     <table class="w-full">
                         <thead class="sticky top-0 bg-white border-b-2 border-slate-50">
                             <tr class="text-[10px] font-black text-slate-400 uppercase tracking-widest text-left">
@@ -156,16 +156,49 @@ function closeModal() {
     $('body').removeClass('overflow-hidden');
 }
 
-// Chart Render (Horizontal)
-document.addEventListener('DOMContentLoaded', function() {
-    const ctx = document.getElementById('chartJabatanPensiun').getContext('2d');
-    new Chart(ctx, {
+// Chart Render (Horizontal) & Top 5 RESTful API Hydration
+let chartJabatanInstance = null;
+
+function renderTopCards(containerId, items, year, color, bg) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+
+    if (!Array.isArray(items) || items.length === 0) {
+        container.innerHTML = '<div class="text-center py-20 text-slate-300 italic font-bold">Data Kosong</div>';
+        return;
+    }
+
+    container.innerHTML = items.map((item, index) => `
+        <div onclick='showDetail(${JSON.stringify(item.IdSatker)}, ${JSON.stringify(item.NamaSatker)}, ${JSON.stringify(year)})'
+             class="p-5 rounded-3xl ${bg} border border-transparent hover:border-${color}-200 hover:bg-white transition-all group cursor-pointer">
+            <div class="flex items-center gap-4">
+                <div class="text-2xl font-black text-slate-300 group-hover:text-${color}-500 transition-colors">${index + 1}</div>
+                <div class="flex-1">
+                    <p class="text-[11px] font-black text-slate-800 uppercase leading-tight">${item.NamaSatker}</p>
+                    <p class="text-[9px] font-bold text-${color}-600 uppercase mt-1 italic tracking-tighter">Klik lihat detail</p>
+                </div>
+                <div class="text-right">
+                    <p class="text-2xl font-black text-slate-800 leading-none">${item.total}</p>
+                    <p class="text-[9px] font-bold text-slate-400 uppercase mt-1">Orang</p>
+                </div>
+            </div>
+        </div>
+    `).join('');
+}
+
+function renderJabatanChart(labels, values) {
+    const canvas = document.getElementById('chartJabatanPensiun');
+    if (!canvas) return;
+    if (chartJabatanInstance) {
+        chartJabatanInstance.destroy();
+    }
+    chartJabatanInstance = new Chart(canvas.getContext('2d'), {
         type: 'bar',
         data: {
-            labels: @json($stats_labels),
+            labels: labels || [],
             datasets: [{
                 label: 'Jumlah',
-                data: @json($stats_values),
+                data: values || [],
                 backgroundColor: '#6366f1',
                 borderRadius: 12,
                 barThickness: 25
@@ -181,6 +214,22 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
     });
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    renderJabatanChart(@json($stats_labels), @json($stats_values));
+
+    fetch('{{ route("api.v1.pensiun.top") }}', { headers: { 'Accept': 'application/json' } })
+        .then(res => res.json())
+        .then(res => {
+            if (res.status !== 'success' || !res.data) return;
+            const d = res.data;
+            renderTopCards('list-top_ini', d.top_ini, d.tahun_ini, 'emerald', 'bg-emerald-50');
+            renderTopCards('list-top_3', d.top_3, d.tahun_3, 'amber', 'bg-amber-50');
+            renderTopCards('list-top_5', d.top_5, d.tahun_5, 'rose', 'bg-rose-50');
+            renderJabatanChart(d.stats_labels, d.stats_values);
+        })
+        .catch(() => {});
 });
 </script>
 <style>

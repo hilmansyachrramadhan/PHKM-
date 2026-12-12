@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -35,6 +36,11 @@ class AppUser extends Authenticatable
             'access_all' => 'boolean',
             'is_active' => 'boolean',
         ];
+    }
+
+    public function satker(): BelongsTo
+    {
+        return $this->belongsTo(Satker::class, 'id_satker', 'IdSatker');
     }
 
     public function roleLabel(): string

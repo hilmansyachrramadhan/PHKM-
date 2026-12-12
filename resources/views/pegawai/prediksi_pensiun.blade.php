@@ -3,8 +3,6 @@
 @section('konten')
 {{-- Load Dependencies --}}
 <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
-<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 
 <div class="mb-5">
     {{-- TOMBOL KEMBALI KE DASHBOARD TOP --}}
@@ -33,7 +31,7 @@
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 002-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
             </svg>
         </div>
-        <h2 class="text-sm font-black uppercase tracking-widest">
+        <h2 id="pensiun-page-heading" class="text-sm font-black uppercase tracking-widest">
             Rincian Individu Pensiun Tahun {{ $selected_tahun }}
         </h2>
     </div>
@@ -49,18 +47,22 @@
 
             <div class="md:col-span-4">
                 <label class="text-[10px] font-black text-slate-400 uppercase mb-2 block tracking-[0.2em]">Satuan Kerja</label>
-                <select name="satker" id="selectSatker" class="w-full">
-                    @foreach($list_satker as $s)
-                    <option value="{{ $s->IdSatker }}" {{ $selected_satker == $s->IdSatker ? 'selected' : '' }}>
-                        {{ $s->NamaSatker }}
-                    </option>
-                    @endforeach
-                </select>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input type="text" id="satkerSearch" placeholder="Cari Satker..."
+                        class="w-full p-3.5 bg-white border border-slate-200 rounded-2xl text-xs font-bold outline-none focus:border-emerald-500">
+                    <select name="satker" id="selectSatker" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold outline-none focus:border-emerald-500">
+                        @foreach($list_satker as $s)
+                        <option value="{{ $s->IdSatker }}" {{ $selected_satker == $s->IdSatker ? 'selected' : '' }}>
+                            {{ $s->NamaSatker }}
+                        </option>
+                        @endforeach
+                    </select>
+                </div>
             </div>
 
             <div class="md:col-span-3">
                 <label class="text-[10px] font-black text-slate-400 uppercase mb-2 block tracking-[0.2em]">Pilihan Unit</label>
-                <select name="pilihanUnitRingkas" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold outline-none focus:border-emerald-500" onchange="this.form.submit()">
+                <select name="pilihanUnitRingkas" id="pilihanUnitRingkas" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold outline-none focus:border-emerald-500">
                     <option value="1" {{ request('pilihanUnitRingkas', 2) == 1 ? 'selected' : '' }}>Beserta satker di bawahnya</option>
                     <option value="2" {{ request('pilihanUnitRingkas', 2) == 2 ? 'selected' : '' }}>Hanya satker ini saja</option>
                 </select>
@@ -79,7 +81,7 @@
     </div>
 
     {{-- DATA TABLE --}}
-    <div class="bg-white border-x border-b border-slate-100 overflow-hidden shadow-2xl rounded-b-[35px] mb-12">
+    <div class="bg-white border-x border-b border-slate-100 overflow-x-auto shadow-2xl rounded-b-[35px] mb-12">
         <table class="w-full text-left text-[14px] border-collapse">
             <thead>
                 <tr class="bg-slate-50 text-slate-400 font-black uppercase tracking-widest text-[10px] border-y border-slate-100">
@@ -91,7 +93,7 @@
                     <th class="p-5 text-center w-24">Usia Pens</th>
                 </tr>
             </thead>
-            <tbody class="divide-y divide-slate-50">
+            <tbody id="pensiun-table-body" class="divide-y divide-slate-50">
                 @forelse($data_pensiun as $index => $p)
                 <tr class="hover:bg-emerald-50/30 transition-all text-slate-700 font-bold">
                     <td class="p-5 text-center text-slate-300 font-medium">{{ $data_pensiun->firstItem() + $index }}</td>
@@ -126,11 +128,11 @@
             </tbody>
         </table>
 
-        <div class="p-8 flex flex-col md:flex-row justify-between items-center bg-slate-50/50">
-            <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">
+        <div class="p-8 flex flex-col md:flex-row justify-between items-center gap-4 bg-slate-50/50">
+            <p id="pensiun-record-info" class="text-[10px] font-black text-slate-400 uppercase tracking-widest italic">
                 Record {{ $data_pensiun->firstItem() ?? 0 }} - {{ $data_pensiun->lastItem() ?? 0 }} of {{ $data_pensiun->total() }}
             </p>
-            <div class="custom-pagination">
+            <div id="pensiun-pagination" class="custom-pagination">
                 {{ $data_pensiun->links() }}
             </div>
         </div>
@@ -139,20 +141,128 @@
 
 <script>
     $(document).ready(function() {
-        $('#selectSatker').select2({
-            width: '100%'
+        const $satkerSelect = $('#selectSatker');
+        const $unitSelect = $('#pilihanUnitRingkas');
+        const $tahunSelect = $('#selectTahun');
+        const $searchInput = $('#inputSearch');
+        let currentPage = {{ $data_pensiun->currentPage() }};
+
+        window.initApiSatkerFilters({
+            satkerSelectId: 'selectSatker',
+            satkerSearchId: 'satkerSearch',
+            unitSelectId: 'pilihanUnitRingkas',
+            filtersUrl: '{{ route("api.v1.filters") }}',
         });
 
-        $('#selectSatker, #selectTahun').on('change', function() {
-            $('#filterForm').submit();
+        function formatDMY(dateStr) {
+            if (!dateStr) return '-';
+            const parts = String(dateStr).split(' ')[0].split('-');
+            return parts.length === 3 ? `${parts[2]}-${parts[1]}-${parts[0]}` : dateStr;
+        }
+
+        function escapeHtml(value) {
+            const div = document.createElement('div');
+            div.textContent = value ?? '';
+            return div.innerHTML;
+        }
+
+        function renderPensiunRows(res, page) {
+            const tbody = document.getElementById('pensiun-table-body');
+            const info = document.getElementById('pensiun-record-info');
+            const pagWrap = document.getElementById('pensiun-pagination');
+            const rows = res.data || [];
+            const perPage = res.per_page || 20;
+            const total = res.total || 0;
+            const from = total === 0 ? 0 : ((page - 1) * perPage + 1);
+            const to = Math.min(page * perPage, total);
+
+            document.getElementById('pensiun-page-heading').textContent = 'Rincian Individu Pensiun Tahun ' + $tahunSelect.val();
+            info.textContent = `Record ${from} - ${to} of ${total}`;
+
+            if (rows.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="p-20 text-center italic text-slate-300 font-bold text-lg">Tidak ada rincian data pegawai.</td></tr>';
+            } else {
+                tbody.innerHTML = rows.map((p, idx) => `
+                    <tr class="hover:bg-emerald-50/30 transition-all text-slate-700 font-bold">
+                        <td class="p-5 text-center text-slate-300 font-medium">${from + idx}</td>
+                        <td class="p-5">
+                            <div class="flex flex-col">
+                                <span class="text-slate-800 text-[13px] uppercase tracking-tight">${escapeHtml(p.NamaLengkap)}</span>
+                                <span class="text-slate-400 text-[11px] font-medium">${escapeHtml(p.NIPBaru)}</span>
+                            </div>
+                        </td>
+                        <td class="p-5">
+                            <div class="flex flex-col">
+                                <span class="text-slate-600 text-xs italic font-semibold">${escapeHtml(p.NamaJabatan)}</span>
+                                <span class="text-emerald-600 text-[10px] uppercase font-black mt-1">${escapeHtml(p.NamaSatker)}</span>
+                            </div>
+                        </td>
+                        <td class="p-5 text-center font-medium text-slate-500">${formatDMY(p.TanggalLahir)}</td>
+                        <td class="p-5 text-center">
+                            <span class="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full text-xs font-black">${p.TglPensiunFormatted || formatDMY(p.TanggalPensiun)}</span>
+                        </td>
+                        <td class="p-5 text-center">
+                            <span class="text-slate-800 font-black text-lg">${escapeHtml(p.UsiaPensiunJabatan)}</span>
+                            <span class="text-[9px] text-slate-400 uppercase block">Tahun</span>
+                        </td>
+                    </tr>
+                `).join('');
+            }
+
+            const lastPage = res.last_page || 1;
+            const buttons = [];
+            if (lastPage > 1) {
+                for (let i = Math.max(1, page - 2); i <= Math.min(lastPage, page + 2); i++) {
+                    buttons.push(`<li class="page-item ${i === page ? 'active' : ''}"><button type="button" data-page="${i}" class="page-link">${i}</button></li>`);
+                }
+            }
+            pagWrap.innerHTML = buttons.length ? `<ul class="pagination">${buttons.join('')}</ul>` : '';
+        }
+
+        function loadPensiunViaApi(page = 1, syncUrl = false) {
+            currentPage = page;
+            const params = new URLSearchParams();
+            if ($satkerSelect.val()) params.set('satker', $satkerSelect.val());
+            if ($unitSelect.val()) params.set('pilihanUnitRingkas', $unitSelect.val());
+            if ($tahunSelect.val()) params.set('tahun_target', $tahunSelect.val());
+            if ($searchInput.val().trim()) params.set('search', $searchInput.val().trim());
+            params.set('page', String(page));
+
+            if (syncUrl) {
+                window.history.replaceState({}, '', '{{ route("pensiun.index") }}?' + params.toString());
+            }
+
+            fetch('{{ route("api.v1.pensiun.list") }}?' + params.toString(), { headers: { 'Accept': 'application/json' } })
+                .then(res => res.json())
+                .then(res => {
+                    if (res.status === 'success') {
+                        renderPensiunRows(res, res.current_page || page);
+                    }
+                })
+                .catch(() => {});
+        }
+
+        loadPensiunViaApi(currentPage, false);
+
+        $satkerSelect.add($unitSelect).add($tahunSelect).on('change', function() {
+            loadPensiunViaApi(1, true);
         });
 
         let timer;
-        $('#inputSearch').on('keyup', function() {
+        $searchInput.on('keyup', function() {
             clearTimeout(timer);
             timer = setTimeout(function() {
-                $('#filterForm').submit();
-            }, 800);
+                loadPensiunViaApi(1, true);
+            }, 600);
+        });
+
+        $('#filterForm').on('submit', function(e) {
+            e.preventDefault();
+            loadPensiunViaApi(1, true);
+        });
+
+        $(document).on('click', '#pensiun-pagination button[data-page]', function() {
+            loadPensiunViaApi(Number(this.dataset.page), true);
         });
     });
 </script>
@@ -170,6 +280,10 @@
 
     .select2-container--default .select2-selection--single .select2-selection__arrow {
         top: 10px !important;
+    }
+
+    .select2-container--open {
+        z-index: 9999 !important;
     }
 
     .pagination {

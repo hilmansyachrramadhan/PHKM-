@@ -5,6 +5,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\PegawaiController;
 use App\Http\Controllers\PensiunController;
 use App\Http\Controllers\SSOController;
+use App\Http\Controllers\UserManagementController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -50,5 +51,16 @@ Route::middleware('auth:web,sso')->group(function () {
         Route::post('/simpan', [PegawaiController::class, 'store'])->name('pegawai.store');
         Route::get('/edit/{id}', [PegawaiController::class, 'edit'])->name('pegawai.edit');
         Route::put('/update/{id}', [PegawaiController::class, 'update'])->name('pegawai.update');
+    });
+
+    // Manajemen User (Khusus Superadmin)
+    Route::middleware('superadmin')->prefix('users')->name('users.')->group(function () {
+        Route::get('/', [UserManagementController::class, 'index'])->name('index');
+        Route::get('/tambah', [UserManagementController::class, 'create'])->name('create');
+        Route::post('/', [UserManagementController::class, 'store'])->name('store');
+        Route::get('/{user}/edit', [UserManagementController::class, 'edit'])->name('edit');
+        Route::put('/{user}', [UserManagementController::class, 'update'])->name('update');
+        Route::patch('/{user}/toggle-status', [UserManagementController::class, 'toggleStatus'])->name('toggle-status');
+        Route::delete('/{user}', [UserManagementController::class, 'destroy'])->name('destroy');
     });
 });

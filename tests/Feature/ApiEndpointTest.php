@@ -49,4 +49,30 @@ class ApiEndpointTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('status', 'success');
     }
+
+    public function test_filters_and_satker_all_api_return_success(): void
+    {
+        $this->getJson('/api/v1/filters')
+            ->assertStatus(200)
+            ->assertJsonPath('status', 'success')
+            ->assertJsonStructure([
+                'status',
+                'data' => ['satkers', 'pilihan_unit', 'tahun_skp'],
+            ]);
+
+        $this->getJson('/api/v1/satker?scope=all')
+            ->assertStatus(200)
+            ->assertJsonPath('status', 'success');
+    }
+
+    public function test_performance_and_pensiun_list_api_return_success(): void
+    {
+        $this->getJson('/api/v1/performance')
+            ->assertStatus(200)
+            ->assertJsonPath('status', 'success');
+
+        $this->getJson('/api/v1/pensiun/list')
+            ->assertStatus(200)
+            ->assertJsonPath('status', 'success');
+    }
 }
