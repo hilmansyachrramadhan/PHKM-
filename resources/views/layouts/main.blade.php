@@ -5,24 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Mahkamah Agung - Analytics</title>
-
-    <!-- Google Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-
-    <!-- Core Stylesheets -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-
-    <!-- Core Scripts (Centralized) -->
-    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
-    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
-    @stack('styles')
-
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         /* FIX TOTAL SCROLL */
         html {
@@ -94,26 +78,56 @@
                 </div>
             </div>
 
-            <ul class="hidden lg:flex items-center gap-3 bg-slate-900/80 p-2 rounded-[25px] border border-slate-800">
+            <ul class="hidden lg:flex items-center gap-4 bg-slate-900/80 p-2 rounded-[25px] border border-slate-800">
                 <li>
                     <a href="{{ route('dashboard') }}"
-                        class="flex items-center px-6 py-3 rounded-2xl transition-all text-sm font-black {{ Request::routeIs('dashboard') ? 'bg-emerald-600 text-white shadow-xl shadow-emerald-900/50' : 'text-slate-400 hover:text-white hover:bg-slate-800' }}">
-                        <span>🏠</span> <span class="ml-2.5">Insights Center</span>
+                        class="flex items-center px-8 py-3.5 rounded-2xl transition-all text-sm font-black {{ Request::routeIs('dashboard') ? 'bg-emerald-600 text-white shadow-xl shadow-emerald-900/50' : 'text-slate-400 hover:text-white hover:bg-slate-800' }}">
+                        <span>🏠</span> <span class="ml-3">Insights Center</span>
                     </a>
                 </li>
                 <li>
                     <a href="{{ route('performance') }}"
-                        class="flex items-center px-6 py-3 rounded-2xl transition-all text-sm font-black {{ Request::routeIs('performance') ? 'bg-emerald-600 text-white shadow-xl shadow-emerald-900/50' : 'text-slate-400 hover:text-white hover:bg-slate-800' }}">
-                        <span>📈</span> <span class="ml-2.5">Performance SKP</span>
+                        class="flex items-center px-8 py-3.5 rounded-2xl transition-all text-sm font-black {{ Request::routeIs('performance') ? 'bg-emerald-600 text-white shadow-xl shadow-emerald-900/50' : 'text-slate-400 hover:text-white hover:bg-slate-800' }}">
+                        <span>📈</span> <span class="ml-3">Performance SKP</span>
                     </a>
                 </li>
+                {{-- MENU BARU: TOP SEBARAN PENSIUN (MENGGANTIKAN PREDIKSI PENSIUN) --}}
                 <li>
                     <a href="{{ route('pensiun.top') }}"
-                        class="flex items-center px-6 py-3 rounded-2xl transition-all text-sm font-black {{ Request::routeIs('pensiun.*') ? 'bg-emerald-600 text-white shadow-xl shadow-emerald-900/50' : 'text-slate-400 hover:text-white hover:bg-slate-800' }}">
-                        <span>📊</span> <span class="ml-2.5">Top Sebaran Pensiun</span>
+                        class="flex items-center px-8 py-3.5 rounded-2xl transition-all text-sm font-black {{ Request::routeIs('pensiun.*') ? 'bg-emerald-600 text-white shadow-xl shadow-emerald-900/50' : 'text-slate-400 hover:text-white hover:bg-slate-800' }}">
+                        <span>📊</span> <span class="ml-3">Top Sebaran Pensiun</span>
                     </a>
                 </li>
+                <!-- <li>
+                    <a href="{{ route('pegawai.index') }}"
+                        class="flex items-center px-8 py-3.5 rounded-2xl transition-all text-sm font-black {{ Request::routeIs('pegawai.*') ? 'bg-emerald-600 text-white shadow-xl shadow-emerald-900/50' : 'text-slate-400 hover:text-white hover:bg-slate-800' }}">
+                        <span>👥</span> <span class="ml-3">Kelola Pegawai</span>
+                    </a>
+                </li> -->
             </ul>
+
+            @php
+                $activeUser = Auth::guard('web')->user() ?? Auth::guard('sso')->user();
+            @endphp
+            @if ($activeUser)
+                <div class="flex items-center gap-3 bg-slate-900/80 px-4 py-2 rounded-2xl border border-slate-800">
+                    <div class="text-right leading-tight hidden sm:block">
+                        <div class="text-xs font-bold text-white">
+                            {{ $activeUser->nama ?? $activeUser->NamaLengkap ?? $activeUser->name ?? 'Pengguna' }}
+                        </div>
+                        <div class="text-[10px] font-semibold uppercase tracking-wider text-emerald-400">
+                            {{ method_exists($activeUser, 'roleLabel') ? $activeUser->roleLabel() : 'Pegawai SIKEP' }}
+                        </div>
+                    </div>
+                    <form action="{{ route('logout') }}" method="POST">
+                        @csrf
+                        <button type="submit"
+                            class="px-3.5 py-2 rounded-xl bg-rose-600/90 hover:bg-rose-500 text-white text-xs font-black uppercase tracking-wider transition-all">
+                            Logout
+                        </button>
+                    </form>
+                </div>
+            @endif
         </div>
     </nav>
 
@@ -124,24 +138,18 @@
     <script>
         window.onbeforeunload = function() {
             const preloader = document.getElementById('preloader');
-            if (preloader) {
-                preloader.style.visibility = 'visible';
-                preloader.style.opacity = '1';
-            }
+            preloader.style.visibility = 'visible';
+            preloader.style.opacity = '1';
         };
 
         window.addEventListener('load', function() {
             const preloader = document.getElementById('preloader');
-            if (preloader) {
-                preloader.style.opacity = '0';
-                setTimeout(() => {
-                    preloader.style.visibility = 'hidden';
-                }, 500);
-            }
+            preloader.style.opacity = '0';
+            setTimeout(() => {
+                preloader.style.visibility = 'hidden';
+            }, 500);
         });
     </script>
-
-    @stack('scripts')
 
 </body>
 

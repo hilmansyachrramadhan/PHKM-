@@ -1,6 +1,12 @@
 @extends('layouts.main')
 
 @section('konten')
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
 <style>
     .select2-container--default .select2-selection--single {
         border-radius: 20px !important;
@@ -27,23 +33,22 @@
 {{-- Filter Form --}}
 <div class="bg-white p-6 rounded-[35px] border border-slate-100 shadow-sm mb-10">
     <form action="{{ route('performance') }}" method="GET" id="filterForm" class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-        <div class="md:col-span-3">
+        <div class="md:col-span-4">
             <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Pilih Satuan Kerja</label>
             <select name="satker" id="selectSatker" class="w-full">
-                <option value="">-- Semua Satuan Kerja --</option>
                 @foreach($list_satker as $s)
                 <option value="{{ $s->IdSatker }}" {{ $selected_satker == $s->IdSatker ? 'selected' : '' }}>{{ $s->NamaSatker }}</option>
                 @endforeach
             </select>
         </div>
-        <div class="md:col-span-3">
+        <div class="md:col-span-4">
             <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Pilihan Unit</label>
             <select name="pilihanUnitRingkas" class="w-full h-[50px] px-4 rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:ring-2 focus:ring-emerald-500 outline-none" onchange="this.form.submit()">
                 <option value="1" {{ request('pilihanUnitRingkas', 2) == 1 ? 'selected' : '' }}>Beserta satker di bawahnya</option>
                 <option value="2" {{ request('pilihanUnitRingkas', 2) == 2 ? 'selected' : '' }}>Hanya satker ini saja</option>
             </select>
         </div>
-        <div class="md:col-span-2">
+        <div class="md:col-span-3">
             <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Periode Tahun</label>
             <select name="tahun" onchange="this.form.submit()" class="w-full h-[50px] px-4 rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:ring-2 focus:ring-emerald-500 outline-none">
                 <option value="">Semua Tahun (2022-2025)</option>
@@ -53,16 +58,10 @@
                 <option value="2025" {{ $selected_tahun == '2025' ? 'selected' : '' }}>2025</option>
             </select>
         </div>
-        <div class="md:col-span-4 flex items-center gap-2">
+        <div class="md:col-span-1 flex justify-center">
             @if($selected_satker || $selected_tahun)
-            <a href="{{ route('performance') }}" class="h-[50px] px-4 flex items-center justify-center bg-slate-100 text-slate-500 rounded-2xl hover:bg-slate-200 transition-all shadow-sm font-bold text-sm" title="Reset Filter">✕</a>
+            <a href="{{ route('performance') }}" class="h-[50px] w-full flex items-center justify-center bg-slate-100 text-slate-500 rounded-2xl hover:bg-slate-200 transition-all shadow-sm" title="Reset">✕</a>
             @endif
-            <a href="{{ route('performance.export', request()->query()) }}" class="h-[50px] px-5 flex-1 flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-black text-xs uppercase tracking-wider transition-all shadow-lg shadow-emerald-200">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                </svg>
-                Export to Excel
-            </a>
         </div>
     </form>
 </div>
@@ -125,8 +124,6 @@
 
     $(document).ready(function() {
         $('#selectSatker').select2({
-            placeholder: "-- Semua Satuan Kerja --",
-            allowClear: true,
             width: '100%'
         });
         $('#selectSatker').on('change', function() {

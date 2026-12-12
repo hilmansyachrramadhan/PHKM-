@@ -1,6 +1,15 @@
 @extends('layouts.main')
 
 @section('konten')
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
 <style>
     .select2-container--default .select2-selection--single {
         border-radius: 20px !important;
@@ -26,12 +35,13 @@
                 <select
                     name="satker"
                     id="selectSatker"
+                    required
+                    onchange="this.form.submit()"
                     class="w-full h-[50px] px-4 rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:ring-2 focus:ring-emerald-500 outline-none">
-                    <option value="">-- Semua Satuan Kerja (Nasional) --</option>
                     @foreach($list_satker as $s)
                     <option
                         value="{{ $s->IdSatker }}"
-                        {{ $selected_satker == $s->IdSatker ? 'selected' : '' }}>
+                        {{ ($selected_satker ?? $list_satker[0]->IdSatker) == $s->IdSatker ? 'selected' : '' }}>
                         {{ $s->NamaSatker }}
                     </option>
                     @endforeach
@@ -207,9 +217,29 @@
             scrollWheelZoom: false
         }).setView([-2.5489, 118.0149], 5);
         L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png').addTo(map);
-        @json($map_data).forEach(loc => {
-            if (loc.lat && loc.lng) L.marker([parseFloat(loc.lat), parseFloat(loc.lng)]).addTo(map).bindPopup(`<b>${loc.NamaSatker}</b><br>${loc.total_pegawai} Pegawai`);
-        });
+        // Komunikasi RESTful API: Mengambil data koordinat titik satker secara asinkron
+        const spatialApiUrl = '{{ route("api.v1.spatial.markers") }}' + window.location.search;
+        fetch(spatialApiUrl)
+            .then(res => res.json())
+            .then(res => {
+                const markers = (res.status === 'success' && res.data) ? res.data : (@json($map_data) || []);
+                markers.forEach(loc => {
+                    if (loc.lat && loc.lng) {
+                        L.marker([parseFloat(loc.lat), parseFloat(loc.lng)])
+                            .addTo(map)
+                            .bindPopup(`<b>${loc.NamaSatker}</b><br>${loc.total_pegawai} Pegawai`);
+                    }
+                });
+            })
+            .catch(() => {
+                @json($map_data).forEach(loc => {
+                    if (loc.lat && loc.lng) {
+                        L.marker([parseFloat(loc.lat), parseFloat(loc.lng)])
+                            .addTo(map)
+                            .bindPopup(`<b>${loc.NamaSatker}</b><br>${loc.total_pegawai} Pegawai`);
+                    }
+                });
+            });
 
         const renderIfExist = (id, config) => {
             if (document.getElementById(id)) new Chart(document.getElementById(id), config);

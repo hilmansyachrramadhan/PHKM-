@@ -3,7 +3,6 @@
 @section('konten')
 <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
 <div class="mb-10">
     <h2 class="text-3xl font-black text-slate-800 uppercase tracking-tighter">Top 5 Sebaran Pensiun</h2>
@@ -68,17 +67,9 @@
 
 {{-- CHART SEBARAN --}}
 <div class="bg-white p-10 rounded-[45px] border border-slate-100 shadow-sm mb-12">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-        <div>
-            <h3 class="text-2xl font-black text-slate-800 uppercase tracking-tighter italic">Sebaran Kelompok Jabatan</h3>
-            <p class="text-slate-400 text-sm font-medium">Statistik nasional purna bakti tahun {{ $tahun_ini }}</p>
-        </div>
-        <button type="button" onclick="exportChartToPdf()" class="inline-flex items-center gap-2 px-5 py-3 bg-rose-600 hover:bg-rose-700 text-white rounded-2xl font-black text-xs uppercase tracking-wider transition-all shadow-lg shadow-rose-100">
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            Export to PDF
-        </button>
+    <div class="mb-10">
+        <h3 class="text-2xl font-black text-slate-800 uppercase tracking-tighter italic">Sebaran Kelompok Jabatan</h3>
+        <p class="text-slate-400 text-sm font-medium">Statistik nasional purna bakti tahun {{ $tahun_ini }}</p>
     </div>
     <div class="h-[600px] w-full">
         <canvas id="chartJabatanPensiun"></canvas>
@@ -127,11 +118,13 @@ function showDetail(id, nama, tahun) {
     $('#modalDetail').removeClass('hidden');
     $('body').addClass('overflow-hidden'); // Disable scroll body
 
+    // Komunikasi RESTful API: Mengambil rincian pegawai pensiun per satker
     $.ajax({
-        url: "{{ route('pensiun.ajax') }}",
+        url: "{{ route('api.v1.pensiun.detail') }}",
         type: "GET",
         data: { id: id, tahun: tahun },
-        success: function(data) {
+        success: function(response) {
+            const data = (response && response.data) ? response.data : (Array.isArray(response) ? response : []);
             let html = '';
             if(data.length > 0) {
                 data.forEach((item, index) => {
@@ -189,53 +182,6 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 });
-
-function exportChartToPdf() {
-    const canvas = document.getElementById('chartJabatanPensiun');
-    if (!canvas) return;
-
-    // Background putih agar canvas transparan tetap terlihat bersih di PDF
-    const tempCanvas = document.createElement('canvas');
-    tempCanvas.width = canvas.width;
-    tempCanvas.height = canvas.height;
-    const ctx = tempCanvas.getContext('2d');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
-    ctx.drawImage(canvas, 0, 0);
-
-    const imgData = tempCanvas.toDataURL('image/png', 1.0);
-    const { jsPDF } = window.jspdf;
-    const pdf = new jsPDF({
-        orientation: 'landscape',
-        unit: 'mm',
-        format: 'a4'
-    });
-
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(16);
-    pdf.setTextColor(15, 23, 42);
-    pdf.text('GRAFIK SEBARAN KELOMPOK JABATAN PEGAWAI PENSIUN', 14, 16);
-
-    pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(10);
-    pdf.setTextColor(100, 116, 139);
-    pdf.text('Statistik Nasional Purna Bakti Tahun {{ $tahun_ini }} | Mahkamah Agung Republik Indonesia', 14, 22);
-
-    pdf.setDrawColor(226, 232, 240);
-    pdf.setLineWidth(0.5);
-    pdf.line(14, 25, 283, 25);
-
-    const imgWidth = 269;
-    const imgHeight = (canvas.height / canvas.width) * imgWidth;
-    const finalHeight = Math.min(imgHeight, 160);
-    pdf.addImage(imgData, 'PNG', 14, 30, imgWidth, finalHeight);
-
-    pdf.setFontSize(8);
-    pdf.setTextColor(148, 163, 184);
-    pdf.text('Dicetak dari SIMPEG & SIKEP Analytics Dashboard pada ' + new Date().toLocaleString('id-ID'), 14, 202);
-
-    pdf.save('Sebaran_Kelompok_Jabatan_Pensiun_{{ $tahun_ini }}.pdf');
-}
 </script>
 <style>
 .custom-scroll::-webkit-scrollbar { width: 5px; }

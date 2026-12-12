@@ -1,81 +1,59 @@
-# SIMPEG & SIKEP Analytics Dashboard & Pipeline
+<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
-Dashboard analytics dan data pipeline kepegawaian (SIKEP/SIMPEG) berbasis **Arsitektur Medallion (Bronze → Silver → Gold)** untuk pengolahan dan visualisasi data kepegawaian skala nasional.
+<p align="center">
+<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
+<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
+<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
+<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
+</p>
 
----
+## About Laravel
 
-## 📌 Ringkasan Proyek
+Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
 
-Repositori ini menggabungkan:
-1. **Automated ETL Data Pipeline (Python)**:
-   - **Bronze Layer** (`ingest_bronze.py`): Ingestion audit log & checksum tracking file mentah CSV.
-   - **Silver Layer** (`ingest_silver.py`): Pembersihan data, karantina anomali (NIP invalid), normalisasi *Star Schema* (`dim_pegawai`, `dim_unit_kerja`, `dim_jabatan`, `fact_sikep_transaksi`), dan sinkronisasi hybrid (proteksi `WEB_CRUD` vs `HRIS_BATCH`).
-   - **Gold Layer** (`aggregate_gold.py`): Pra-kalkulasi agregat eksekutif ke tabel serving `gold_dashboard_summary` dan `gold_performance_summary`.
-2. **Web Serving & Executive Dashboard (Laravel 12 + Vite)**:
-   - **Dashboard Utama (`/dashboard`)**: Sebaran generasi, kelompok umur, masa kerja, sebaran pulau/wilayah kerja, peta satker interaktif, dan status kepegawaian nasional/satker.
-   - **Performance SKP (`/performance`)**: Monitoring rating hasil kerja, rating perilaku, dan predikat kinerja pegawai, dilengkapi fitur export Excel.
-   - **Prediksi Pensiun (`/top-pensiun` & `/prediksi-pensiun`)**: Analisis Top 5 satker pensiun terbanyak (1, 3, dan 5 tahun ke depan) beserta rincian nama pegawai.
+- [Simple, fast routing engine](https://laravel.com/docs/routing).
+- [Powerful dependency injection container](https://laravel.com/docs/container).
+- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
+- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
+- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
+- [Robust background job processing](https://laravel.com/docs/queues).
+- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
 
----
+Laravel is accessible, powerful, and provides tools required for large, robust applications.
 
-## 🛠️ Tech Stack
+## Learning Laravel
 
-- **Backend**: Laravel 12 (PHP 8.2+)
-- **Pipeline ETL**: Python 3 (PyMySQL, SQLAlchemy, python-dotenv)
-- **Frontend**: Blade, Vite, TailwindCSS, Chart.js, Leaflet.js
-- **Database**: MySQL / MariaDB (`db_dinas_digital` sebagai DW lokal, `sikep_data` sebagai database sumber)
+Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
 
----
+If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
 
-## 🚀 Cara Menjalankan
+## Laravel Sponsors
 
-### 1. Menjalankan Web Dashboard
+We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
 
-Gunakan script otomatis:
-```bash
-./run.sh
-```
-*Script ini otomatis mengecek file `.env`, dependensi composer/npm, dan menjalankan Laravel backend serta Vite frontend secara bersamaan di **http://127.0.0.1:8000**.*
+### Premium Partners
 
-Atau jalankan manual:
-```bash
-# Terminal 1
-php artisan serve
+- **[Vehikl](https://vehikl.com)**
+- **[Tighten Co.](https://tighten.co)**
+- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
+- **[64 Robots](https://64robots.com)**
+- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
+- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
+- **[Redberry](https://redberry.international/laravel-development)**
+- **[Active Logic](https://activelogic.com)**
 
-# Terminal 2
-npm run dev
-```
+## Contributing
 
-### 2. Menjalankan Pipeline ETL (Sinkronisasi Data)
+Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
 
-Untuk memproses data mentah dari sumber ke lapisan Bronze, Silver, dan Gold:
-```bash
-php artisan data:pipeline-run
-```
-*Perintah ini otomatis menginvalidasi/membersihkan cache aplikasi (`Cache::flush()`) sehingga dashboard langsung menampilkan data terbaru.*
+## Code of Conduct
 
----
+In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
 
-## ⚡ Pengujian & Benchmark Performa (Testing)
+## Security Vulnerabilities
 
-Aplikasi dilengkapi dengan alat pengujian performa bawaan untuk memvalidasi pemenuhan SLA target response time (**< 50 ms**):
+If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
 
-### 1. Benchmark Controller & Cache Web
-Jalankan artisan command benchmark:
-```bash
-php artisan app:benchmark
-```
+## License
 
-**Hasil Pengujian Response Time:**
-| Endpoint / Fitur | Sebelum Optimasi | Pasca Optimasi (Warm Load) | SLA Target | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| **`/dashboard`** | ~3.285 ms | **~10 – 26 ms** | < 50 ms | ✅ **Lolos** |
-| **`/performance`** | ~1.882 ms | **~10 – 23 ms** | < 30 ms | ✅ **Lolos** |
-| **`/top-pensiun`** | ~310 ms | **~1 – 5 ms** | < 40 ms | ✅ **Lolos** |
-
-### 2. Benchmark Query Antar-Layer Pipeline
-Untuk menguji waktu eksekusi query antar lapisan data (Bronze, Silver Star Schema, Gold Serving):
-```bash
-database/pipelines/venv/bin/python database/pipelines/test_performance_layers.py
-```
-*(Query tabel Gold serving berjalan dalam **~0.2 – 0.5 ms**).*
+The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
