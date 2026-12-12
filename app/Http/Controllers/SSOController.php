@@ -35,7 +35,7 @@ class SSOController extends Controller
 
 
         if ($user) {
-            Auth::login($user, true);
+            Auth::guard('sso')->login($user, true);
 
             $request->session()->regenerate();
 
