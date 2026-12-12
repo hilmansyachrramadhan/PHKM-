@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\LayananDurationService;
 use App\Services\ProfilingService;
 use App\Services\SatkerService;
 use App\Services\SkpService;
@@ -14,17 +15,20 @@ class DashboardController extends Controller
     protected SpatialService $spatialService;
     protected SkpService $skpService;
     protected SatkerService $satkerService;
+    protected LayananDurationService $layananDurationService;
 
     public function __construct(
         ProfilingService $profilingService,
         SpatialService $spatialService,
         SkpService $skpService,
-        SatkerService $satkerService
+        SatkerService $satkerService,
+        LayananDurationService $layananDurationService
     ) {
         $this->profilingService = $profilingService;
         $this->spatialService = $spatialService;
         $this->skpService = $skpService;
         $this->satkerService = $satkerService;
+        $this->layananDurationService = $layananDurationService;
     }
 
     /**
@@ -90,6 +94,36 @@ class DashboardController extends Controller
             ]);
         } catch (\Exception $e) {
             return 'Koneksi Database SKP Bermasalah: ' . $e->getMessage();
+        }
+    }
+
+    /**
+     * Dashboard Insight Durasi Administrasi Pelayanan Kepegawaian.
+     */
+    public function durasiLayanan(Request $request)
+    {
+        $filterSatker = $request->has('satker') ? $request->input('satker') : session('idSatker');
+        $filterTahun = $request->input('tahun');
+        $pilihanUnitRingkas = (int) $request->input('pilihanUnitRingkas', 2);
+
+        $satkerData = $this->satkerService->getSatkerById($filterSatker);
+
+        try {
+            $listSatker = $this->satkerService->getListSatker();
+            $insights = $this->layananDurationService->getDurationInsights(
+                $filterSatker,
+                $satkerData,
+                $filterTahun,
+                $pilihanUnitRingkas
+            );
+
+            return view('durasi_layanan', array_merge($insights, [
+                'list_satker' => $listSatker,
+                'selected_satker' => $filterSatker,
+                'selected_tahun' => $filterTahun,
+            ]));
+        } catch (\Exception $e) {
+            return 'Koneksi Database Durasi Layanan Bermasalah: ' . $e->getMessage();
         }
     }
 }

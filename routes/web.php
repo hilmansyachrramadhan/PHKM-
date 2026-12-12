@@ -33,6 +33,7 @@ Route::middleware('auth:web,sso')->group(function () {
     // Dashboard & Insights
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/performance', [DashboardController::class, 'performance'])->name('performance');
+    Route::get('/durasi-layanan', [DashboardController::class, 'durasiLayanan'])->name('durasi.layanan');
 
     // Page Baru: Top 5
     Route::get('/top-pensiun', [PensiunController::class, 'topPensiun'])->name('pensiun.top');

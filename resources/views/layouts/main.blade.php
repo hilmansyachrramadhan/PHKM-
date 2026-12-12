@@ -98,6 +98,12 @@
                         <span>📊</span> <span class="ml-3">Top Sebaran Pensiun</span>
                     </a>
                 </li>
+                <li>
+                    <a href="{{ route('durasi.layanan') }}"
+                        class="flex items-center px-8 py-3.5 rounded-2xl transition-all text-sm font-black {{ Request::routeIs('durasi.layanan') ? 'bg-emerald-600 text-white shadow-xl shadow-emerald-900/50' : 'text-slate-400 hover:text-white hover:bg-slate-800' }}">
+                        <span>⏱️</span> <span class="ml-3">Durasi Layanan</span>
+                    </a>
+                </li>
                 <!-- <li>
                     <a href="{{ route('pegawai.index') }}"
                         class="flex items-center px-8 py-3.5 rounded-2xl transition-all text-sm font-black {{ Request::routeIs('pegawai.*') ? 'bg-emerald-600 text-white shadow-xl shadow-emerald-900/50' : 'text-slate-400 hover:text-white hover:bg-slate-800' }}">

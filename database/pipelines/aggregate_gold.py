@@ -61,6 +61,49 @@ def run_aggregation():
     cursor.execute(insert_performance_sql)
     print(f"    ✓ gold_performance_summary calculated: {cursor.rowcount} aggregate records.")
 
+    # 3. Pre-calculate gold_durasi_layanan
+    print("--> 3. Pre-calculating gold_durasi_layanan...")
+    cursor.execute("TRUNCATE TABLE gold_durasi_layanan;")
+
+    insert_durasi_sql = """
+    INSERT INTO gold_durasi_layanan (
+        tahun_sk, kode_unit, total_layanan,
+        count_pelantikan, sum_sk_pelantikan,
+        count_spmt, sum_sk_spmt,
+        count_spmj, sum_sk_spmj,
+        count_tmt, sum_sk_tmt,
+        sla_lte_14, sla_15_30, sla_31_60, sla_gt_60,
+        created_at, updated_at
+    )
+    SELECT
+        YEAR(trj.TanggalSK) AS tahun_sk,
+        tso.IdSatker AS kode_unit,
+        COUNT(*) AS total_layanan,
+        SUM(CASE WHEN trj.TanggalPelantikan IS NOT NULL AND DATEDIFF(trj.TanggalPelantikan, trj.TanggalSK) BETWEEN 0 AND 365 THEN 1 ELSE 0 END) AS count_pelantikan,
+        COALESCE(SUM(CASE WHEN trj.TanggalPelantikan IS NOT NULL AND DATEDIFF(trj.TanggalPelantikan, trj.TanggalSK) BETWEEN 0 AND 365 THEN DATEDIFF(trj.TanggalPelantikan, trj.TanggalSK) ELSE 0 END), 0) AS sum_sk_pelantikan,
+        SUM(CASE WHEN trj.TanggalSPMT IS NOT NULL AND DATEDIFF(trj.TanggalSPMT, trj.TanggalSK) BETWEEN 0 AND 365 THEN 1 ELSE 0 END) AS count_spmt,
+        COALESCE(SUM(CASE WHEN trj.TanggalSPMT IS NOT NULL AND DATEDIFF(trj.TanggalSPMT, trj.TanggalSK) BETWEEN 0 AND 365 THEN DATEDIFF(trj.TanggalSPMT, trj.TanggalSK) ELSE 0 END), 0) AS sum_sk_spmt,
+        SUM(CASE WHEN trj.TanggalSPMJ IS NOT NULL AND DATEDIFF(trj.TanggalSPMJ, trj.TanggalSK) BETWEEN 0 AND 365 THEN 1 ELSE 0 END) AS count_spmj,
+        COALESCE(SUM(CASE WHEN trj.TanggalSPMJ IS NOT NULL AND DATEDIFF(trj.TanggalSPMJ, trj.TanggalSK) BETWEEN 0 AND 365 THEN DATEDIFF(trj.TanggalSPMJ, trj.TanggalSK) ELSE 0 END), 0) AS sum_sk_spmj,
+        SUM(CASE WHEN trj.TMTJabatanMulai IS NOT NULL AND DATEDIFF(trj.TMTJabatanMulai, trj.TanggalSK) BETWEEN -365 AND 365 THEN 1 ELSE 0 END) AS count_tmt,
+        COALESCE(SUM(CASE WHEN trj.TMTJabatanMulai IS NOT NULL AND DATEDIFF(trj.TMTJabatanMulai, trj.TanggalSK) BETWEEN -365 AND 365 THEN DATEDIFF(trj.TMTJabatanMulai, trj.TanggalSK) ELSE 0 END), 0) AS sum_sk_tmt,
+        SUM(CASE WHEN trj.TanggalSPMT IS NOT NULL AND DATEDIFF(trj.TanggalSPMT, trj.TanggalSK) BETWEEN 0 AND 14 THEN 1 ELSE 0 END) AS sla_lte_14,
+        SUM(CASE WHEN trj.TanggalSPMT IS NOT NULL AND DATEDIFF(trj.TanggalSPMT, trj.TanggalSK) BETWEEN 15 AND 30 THEN 1 ELSE 0 END) AS sla_15_30,
+        SUM(CASE WHEN trj.TanggalSPMT IS NOT NULL AND DATEDIFF(trj.TanggalSPMT, trj.TanggalSK) BETWEEN 31 AND 60 THEN 1 ELSE 0 END) AS sla_31_60,
+        SUM(CASE WHEN trj.TanggalSPMT IS NOT NULL AND DATEDIFF(trj.TanggalSPMT, trj.TanggalSK) BETWEEN 61 AND 365 THEN 1 ELSE 0 END) AS sla_gt_60,
+        NOW() AS created_at,
+        NOW() AS updated_at
+    FROM sikep_data.trans_riwayat_jabatan trj
+    JOIN sikep_data.tmst_pegawai tp ON trj.IdPegawai = tp.IdPegawai
+    LEFT JOIN sikep_data.tmst_struktur_organisasi tso ON tp.IdStrukturOrganisasi = tso.IdRefStrukturOrganisasi
+    WHERE trj.TanggalSK IS NOT NULL
+      AND trj.TanggalSK >= '2000-01-01'
+      AND trj.TanggalSK <= CURDATE()
+    GROUP BY YEAR(trj.TanggalSK), tso.IdSatker;
+    """
+    cursor.execute(insert_durasi_sql)
+    print(f"    ✓ gold_durasi_layanan calculated: {cursor.rowcount} aggregate records.")
+
     cursor.close()
     conn.close()
 
