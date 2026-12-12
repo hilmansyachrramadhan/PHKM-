@@ -23,10 +23,15 @@
                     id="selectSatker"
                     required
                     class="w-full h-[50px] px-4 rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:ring-2 focus:ring-emerald-500 outline-none">
+                    @if(!empty($allow_all_satker))
+                    <option value="all" {{ (string) ($selected_satker ?? 'all') === 'all' ? 'selected' : '' }}>
+                        Semua Satuan Kerja
+                    </option>
+                    @endif
                     @foreach($list_satker as $s)
                     <option
                         value="{{ $s->IdSatker }}"
-                        {{ ($selected_satker ?? $list_satker[0]->IdSatker) == $s->IdSatker ? 'selected' : '' }}>
+                        {{ (string) ($selected_satker ?? '') === (string) $s->IdSatker ? 'selected' : '' }}>
                         {{ $s->NamaSatker }}
                     </option>
                     @endforeach
@@ -34,12 +39,14 @@
             </div>
             <div class="md:col-span-4">
                 <select name="pilihanUnitRingkas" id="pilihanUnitRingkas" class="w-full h-[50px] px-4 rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:ring-2 focus:ring-emerald-500 outline-none">
+                    @if(!empty($allow_all_satker))
                     <option value="1" {{ request('pilihanUnitRingkas', 2) == 1 ? 'selected' : '' }}>Beserta satker di bawahnya</option>
-                    <option value="2" {{ request('pilihanUnitRingkas', 2) == 2 ? 'selected' : '' }}>Hanya satker ini saja</option>
+                    @endif
+                    <option value="2" {{ empty($allow_all_satker) || request('pilihanUnitRingkas', 2) == 2 ? 'selected' : '' }}>Hanya satker ini saja</option>
                 </select>
             </div>
             <div class="md:col-span-1 flex justify-center">
-                @if($selected_satker)
+                @if(!empty($allow_all_satker) && $selected_satker)
                 <a href="{{ route('dashboard') }}" class="p-4 bg-slate-100 text-slate-500 rounded-2xl hover:bg-slate-200 transition-all shadow-sm">✕</a>
                 @endif
             </div>
@@ -79,7 +86,7 @@
 
 {{-- 4. BARIS 1: WILAYAH KERJA (3/4) & INSTANSI (1/4) --}}
 @if($levelSatker == 1)
-<div id="row-wilayah-instansi" class="{{ request('pilihanUnitRingkas', 2) == 1 ? '' : 'hidden' }} grid grid-cols-1 lg:grid-cols-4 gap-6 mb-10">
+<div id="row-wilayah-instansi" class="{{ ((string) ($selected_satker ?? '') === 'all' || request('pilihanUnitRingkas', 2) == 1) ? '' : 'hidden' }} grid grid-cols-1 lg:grid-cols-4 gap-6 mb-10">
     <div class="lg:col-span-3 bg-white p-5 sm:p-8 lg:p-10 rounded-3xl lg:rounded-[50px] border border-slate-100 shadow-sm text-center">
         <p class="text-slate-400 text-xs font-black uppercase mb-6 lg:mb-8 tracking-[0.2em]">Sebaran Wilayah Kerja (Nasional)</p>
         <div class="h-[300px] sm:h-[400px] flex justify-center"><canvas id="chartSebaranPulau"></canvas></div>
@@ -200,13 +207,23 @@
 
         const renderMarkers = (markers) => {
             markerLayer.clearLayers();
+            const validPoints = [];
             (markers || []).forEach(loc => {
-                if (loc.lat && loc.lng) {
-                    L.marker([parseFloat(loc.lat), parseFloat(loc.lng)])
+                const lat = parseFloat(loc.lat);
+                const lng = parseFloat(loc.lng);
+                if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
+                    validPoints.push([lat, lng]);
+                    L.marker([lat, lng])
                         .addTo(markerLayer)
                         .bindPopup(`<b>${loc.NamaSatker}</b><br>${loc.total_pegawai} Pegawai`);
                 }
             });
+
+            if (validPoints.length === 1) {
+                map.setView(validPoints[0], 10);
+            } else if (validPoints.length > 1) {
+                map.setView([-2.5489, 118.0149], 5);
+            }
         };
 
         const renderIfExist = (id, config) => {
@@ -522,14 +539,14 @@
 
             const wilayahRow = document.getElementById('row-wilayah-instansi');
             if (wilayahRow) {
-                wilayahRow.classList.toggle('hidden', String($unitSelect.val()) !== '1');
+                wilayahRow.classList.toggle('hidden', $satkerSelect.val() !== 'all' && String($unitSelect.val()) !== '1');
             }
 
             Promise.all([
                 fetch('{{ route("api.v1.profiling") }}' + query, { headers: { 'Accept': 'application/json' } }).then(r => r.json()),
                 fetch('{{ route("api.v1.spatial.markers") }}' + query, { headers: { 'Accept': 'application/json' } }).then(r => r.json()),
-                fetch('{{ route("api.v1.spatial.islands") }}', { headers: { 'Accept': 'application/json' } }).then(r => r.json()),
-                fetch('{{ route("api.v1.spatial.offices") }}', { headers: { 'Accept': 'application/json' } }).then(r => r.json()),
+                fetch('{{ route("api.v1.spatial.islands") }}' + query, { headers: { 'Accept': 'application/json' } }).then(r => r.json()),
+                fetch('{{ route("api.v1.spatial.offices") }}' + query, { headers: { 'Accept': 'application/json' } }).then(r => r.json()),
             ])
             .then(([profRes, markerRes, islandRes, officeRes]) => {
                 if (profRes.status === 'success' && profRes.data) {

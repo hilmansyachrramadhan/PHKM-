@@ -1,6 +1,7 @@
 @php
     $isEdit = isset($user);
-    $selectedSatkerId = (string) old('id_satker', $user->id_satker ?? '');
+    $defaultSatkerValue = ($isEdit && $user->id_satker === null && $user->access_all) ? 'all' : ($user->id_satker ?? '');
+    $selectedSatkerId = (string) old('id_satker', $defaultSatkerValue);
     $selectedLevel = old('level_satker', $user->level_satker ?? '');
     $isActiveChecked = (bool) old('is_active', $user->is_active ?? true);
     $accessAllChecked = (bool) old('access_all', $user->access_all ?? false);
@@ -152,6 +153,7 @@
                 <select id="id_satker" name="id_satker" required
                     class="w-full px-4 py-2.5 rounded-xl border {{ $errors->has('id_satker') ? 'border-rose-500' : 'border-slate-200' }} bg-white text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500">
                     <option value="" data-level="">-- Pilih Satuan Kerja --</option>
+                    <option value="all" data-level="1" {{ $selectedSatkerId === 'all' ? 'selected' : '' }}>Semua Satuan Kerja</option>
                     @foreach ($satkers as $satker)
                         <option value="{{ $satker->IdSatker }}"
                             data-level="{{ $satker->LevelSatker }}"
@@ -243,7 +245,10 @@
         .then(res => {
             if (res.status !== 'success' || !Array.isArray(res.data)) return;
             const currentVal = String(satkerSelect.value || '');
-            allSatkerOptions = [{ value: '', text: '-- Pilih Satuan Kerja --', level: '' }].concat(
+            allSatkerOptions = [
+                { value: '', text: '-- Pilih Satuan Kerja --', level: '' },
+                { value: 'all', text: 'Semua Satuan Kerja', level: '1' }
+            ].concat(
                 res.data.map(s => ({
                     value: String(s.IdSatker),
                     text: s.NamaSatker,
@@ -266,10 +271,23 @@
         function syncLevelSatker() {
             const selectedOption = satkerSelect.options[satkerSelect.selectedIndex];
             levelInput.value = selectedOption ? (selectedOption.dataset.level || '') : '';
+            if (satkerSelect.value === 'all') {
+                accessAllCheckbox.checked = true;
+                accessAllLabel.textContent = 'Ya';
+            }
         }
 
         syncLevelSatker();
-        satkerSelect.addEventListener('change', syncLevelSatker);
+        satkerSelect.addEventListener('change', function () {
+            syncLevelSatker();
+            if (satkerSelect.value === 'all') {
+                accessAllCheckbox.checked = true;
+                accessAllLabel.textContent = 'Ya';
+            } else if (satkerSelect.value !== '') {
+                accessAllCheckbox.checked = false;
+                accessAllLabel.textContent = 'Tidak';
+            }
+        });
 
         satkerSearch.addEventListener('input', function () {
             const keyword = this.value.trim().toLowerCase();
@@ -277,7 +295,7 @@
 
             satkerSelect.innerHTML = '';
             allSatkerOptions.forEach(item => {
-                if (item.value === '' || item.value === currentValue || item.text.toLowerCase().includes(keyword)) {
+                if (item.value === '' || item.value === 'all' || item.value === currentValue || item.text.toLowerCase().includes(keyword)) {
                     const option = document.createElement('option');
                     option.value = item.value;
                     option.text = item.text;

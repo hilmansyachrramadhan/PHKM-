@@ -53,7 +53,17 @@ class UserManagementService
             $user->update($payload);
         });
 
-        return $user->fresh('satker:IdSatker,NamaSatker,LevelSatker');
+        $fresh = $user->fresh('satker:IdSatker,NamaSatker,LevelSatker');
+
+        if ($this->isSelf($fresh) && request()->hasSession()) {
+            session()->put([
+                'idSatker' => $fresh->id_satker,
+                'levelSatker' => $fresh->level_satker,
+                'accesAll' => (bool) $fresh->access_all,
+            ]);
+        }
+
+        return $fresh;
     }
 
     public function toggleStatus(AppUser $user): AppUser
@@ -80,8 +90,6 @@ class UserManagementService
 
     public function serializeUser(AppUser $user): array
     {
-        $satkerNama = $user->satker?->NamaSatker ?? ($user->id_satker ? 'ID Satker: ' . $user->id_satker : '-');
-
         return [
             'id' => $user->id,
             'nip' => $user->nip,
@@ -89,7 +97,7 @@ class UserManagementService
             'role' => $user->role,
             'role_label' => $user->roleLabel(),
             'id_satker' => $user->id_satker,
-            'satker_nama' => $satkerNama,
+            'satker_nama' => $user->satkerLabel(),
             'level_satker' => $user->level_satker,
             'access_all' => (bool) $user->access_all,
             'is_active' => (bool) $user->is_active,
@@ -110,7 +118,18 @@ class UserManagementService
             'nama' => ['required', 'string', 'max:255'],
             'role' => ['required', Rule::in(['superadmin', 'staff_admin'])],
             'password' => [$user ? 'nullable' : 'required', 'string', 'min:6', 'confirmed'],
-            'id_satker' => ['required', Rule::exists('mysql_eksternal.tmst_satker', 'IdSatker')],
+            'id_satker' => [
+                'required',
+                function (string $attribute, mixed $value, \Closure $fail) {
+                    if ((string) $value === 'all') {
+                        return;
+                    }
+
+                    if (!Satker::where('IdSatker', $value)->exists()) {
+                        $fail('Satuan Kerja tidak ditemukan di database SIKEP.');
+                    }
+                },
+            ],
             'access_all' => ['nullable', 'boolean'],
             'is_active' => ['nullable', 'boolean'],
         ], [
@@ -124,18 +143,20 @@ class UserManagementService
             'password.min' => 'Password minimal 6 karakter.',
             'password.confirmed' => 'Konfirmasi password tidak cocok.',
             'id_satker.required' => 'Satuan Kerja wajib dipilih.',
-            'id_satker.exists' => 'Satuan Kerja tidak ditemukan di database SIKEP.',
         ]);
 
-        $satker = Satker::where('IdSatker', $validated['id_satker'])->firstOrFail();
+        $isAllSatker = (string) $validated['id_satker'] === 'all';
+        $satker = $isAllSatker ? null : Satker::where('IdSatker', $validated['id_satker'])->firstOrFail();
 
         $payload = [
             'nip' => trim($validated['nip']),
             'nama' => trim($validated['nama']),
             'role' => $validated['role'],
-            'id_satker' => (int) $satker->IdSatker,
-            'level_satker' => is_numeric($satker->LevelSatker) ? (int) $satker->LevelSatker : null,
-            'access_all' => $request->boolean('access_all'),
+            'id_satker' => $satker ? (int) $satker->IdSatker : null,
+            'level_satker' => $satker
+                ? (is_numeric($satker->LevelSatker) ? (int) $satker->LevelSatker : null)
+                : 1,
+            'access_all' => $isAllSatker ? true : $request->boolean('access_all'),
             'is_active' => $request->boolean('is_active'),
         ];
 

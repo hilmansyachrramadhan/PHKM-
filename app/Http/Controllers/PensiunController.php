@@ -20,9 +20,15 @@ class PensiunController extends Controller
     /**
      * Page Utama: Menampilkan Top 5 Satker dengan jumlah pensiun terbanyak.
      */
-    public function topPensiun()
+    public function topPensiun(Request $request)
     {
-        $data = $this->pensiunService->getTopPensiunMultiHorizon();
+        $resolved = $this->satkerService->resolveSatkerFilter($request);
+        $pilihanUnitRingkas = $this->satkerService->resolveUnitScope($request);
+        $data = $this->pensiunService->getTopPensiunMultiHorizon(
+            $resolved['filterSatker'],
+            $resolved['satkerData'],
+            $pilihanUnitRingkas
+        );
 
         return view('pegawai.top_pensiun', $data);
     }
@@ -32,7 +38,9 @@ class PensiunController extends Controller
      */
     public function getDetailSatker(Request $request)
     {
-        $idSatker = $request->input('id');
+        $idSatker = (!$this->satkerService->canAccessAllSatker() && $this->satkerService->effectiveSatkerId())
+            ? $this->satkerService->effectiveSatkerId()
+            : $request->input('id');
         $tahun = (int) $request->input('tahun');
 
         $data = $this->pensiunService->getDetailSatker($idSatker, $tahun);
@@ -45,8 +53,10 @@ class PensiunController extends Controller
      */
     public function index(Request $request)
     {
-        $filterSatker = $request->has('satker') ? $request->input('satker') : session('idSatker');
-        $satkerData = $this->satkerService->getSatkerById($filterSatker);
+        $resolved = $this->satkerService->resolveSatkerFilter($request);
+        $filterSatker = $resolved['filterSatker'];
+        $satkerData = $resolved['satkerData'];
+        $allowAllSatker = $this->satkerService->canAccessAllSatker();
 
         $filters = [
             'satker' => $filterSatker,
@@ -54,7 +64,7 @@ class PensiunController extends Controller
             'search' => $request->input('search'),
             'jabatan' => $request->input('jabatan'),
             'tahun_target' => $request->input('tahun_target', date('Y')),
-            'pilihanUnitRingkas' => (int) $request->input('pilihanUnitRingkas', 2),
+            'pilihanUnitRingkas' => $this->satkerService->resolveUnitScope($request),
         ];
 
         $dataPensiun = $this->pensiunService->getPrediksiPensiunPaginated($filters, 20);
@@ -64,6 +74,7 @@ class PensiunController extends Controller
             'data_pensiun' => $dataPensiun,
             'list_satker' => $listSatker,
             'selected_satker' => $filterSatker,
+            'allow_all_satker' => $allowAllSatker,
             'selected_tahun' => $filters['tahun_target'],
             'filter_search' => $filters['search'] ?? '',
             'search_keyword' => $filters['search'] ?? '',

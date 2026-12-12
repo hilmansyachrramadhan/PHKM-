@@ -51,8 +51,13 @@
                     <input type="text" id="satkerSearch" placeholder="Cari Satker..."
                         class="w-full p-3.5 bg-white border border-slate-200 rounded-2xl text-xs font-bold outline-none focus:border-emerald-500">
                     <select name="satker" id="selectSatker" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold outline-none focus:border-emerald-500">
+                        @if(!empty($allow_all_satker))
+                        <option value="all" {{ (string) ($selected_satker ?? 'all') === 'all' ? 'selected' : '' }}>
+                            Semua Satuan Kerja
+                        </option>
+                        @endif
                         @foreach($list_satker as $s)
-                        <option value="{{ $s->IdSatker }}" {{ $selected_satker == $s->IdSatker ? 'selected' : '' }}>
+                        <option value="{{ $s->IdSatker }}" {{ (string) $selected_satker === (string) $s->IdSatker ? 'selected' : '' }}>
                             {{ $s->NamaSatker }}
                         </option>
                         @endforeach
@@ -63,8 +68,10 @@
             <div class="md:col-span-3">
                 <label class="text-[10px] font-black text-slate-400 uppercase mb-2 block tracking-[0.2em]">Pilihan Unit</label>
                 <select name="pilihanUnitRingkas" id="pilihanUnitRingkas" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold outline-none focus:border-emerald-500">
+                    @if(!empty($allow_all_satker))
                     <option value="1" {{ request('pilihanUnitRingkas', 2) == 1 ? 'selected' : '' }}>Beserta satker di bawahnya</option>
-                    <option value="2" {{ request('pilihanUnitRingkas', 2) == 2 ? 'selected' : '' }}>Hanya satker ini saja</option>
+                    @endif
+                    <option value="2" {{ empty($allow_all_satker) || request('pilihanUnitRingkas', 2) == 2 ? 'selected' : '' }}>Hanya satker ini saja</option>
                 </select>
             </div>
 

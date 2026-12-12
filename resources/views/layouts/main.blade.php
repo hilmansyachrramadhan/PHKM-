@@ -434,7 +434,7 @@
                 const q = (keyword || '').trim().toLowerCase();
                 satkerEl.innerHTML = '';
                 allSatkers.forEach(item => {
-                    if (item.value === currentVal || item.label.toLowerCase().includes(q)) {
+                    if (item.value === 'all' || item.value === currentVal || item.label.toLowerCase().includes(q)) {
                         const opt = document.createElement('option');
                         opt.value = item.value;
                         opt.textContent = item.label;
@@ -457,10 +457,16 @@
 
                     if (Array.isArray(res.data.satkers) && res.data.satkers.length > 0) {
                         const currentSatker = String(satkerEl.value || '');
-                        allSatkers = res.data.satkers.map(s => ({
-                            value: String(s.IdSatker),
-                            label: s.NamaSatker
-                        }));
+                        allSatkers = [];
+                        if (res.data.allow_all_satker) {
+                            allSatkers.push({ value: 'all', label: 'Semua Satuan Kerja' });
+                        }
+                        res.data.satkers.forEach(s => {
+                            allSatkers.push({
+                                value: String(s.IdSatker),
+                                label: s.NamaSatker
+                            });
+                        });
                         satkerEl.innerHTML = '';
                         allSatkers.forEach(item => {
                             const opt = document.createElement('option');

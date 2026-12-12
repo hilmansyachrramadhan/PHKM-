@@ -44,7 +44,7 @@
         @forelse ($users as $index => $user)
             @php
                 $isSelf = (int) Auth::guard('web')->id() === (int) $user->id;
-                $satkerNama = $user->satker?->NamaSatker ?? ($user->id_satker ? 'ID Satker: ' . $user->id_satker : '-');
+                $satkerNama = $user->satkerLabel();
                 $levelText = $user->level_satker !== null ? $user->level_satker : '-';
                 $detailPayload = [
                     'nip' => $user->nip,
@@ -129,7 +129,7 @@
                 @forelse ($users as $index => $user)
                     @php
                         $isSelf = (int) Auth::guard('web')->id() === (int) $user->id;
-                        $satkerNama = $user->satker?->NamaSatker ?? ($user->id_satker ? 'ID Satker: ' . $user->id_satker : '-');
+                        $satkerNama = $user->satkerLabel();
                         $levelText = $user->level_satker !== null ? $user->level_satker : '-';
                         $detailPayload = [
                             'nip' => $user->nip,

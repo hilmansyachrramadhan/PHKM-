@@ -21,8 +21,11 @@
                 <input type="text" id="satkerSearch" placeholder="Cari Satuan Kerja..."
                     class="w-full h-[50px] px-4 rounded-2xl border border-slate-200 bg-white font-semibold text-sm text-slate-700 focus:ring-2 focus:ring-emerald-500 outline-none">
                 <select name="satker" id="selectSatker" class="w-full h-[50px] px-4 rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:ring-2 focus:ring-emerald-500 outline-none">
+                    @if(!empty($allow_all_satker))
+                    <option value="all" {{ (string) ($selected_satker ?? 'all') === 'all' ? 'selected' : '' }}>Semua Satuan Kerja</option>
+                    @endif
                     @foreach($list_satker as $s)
-                    <option value="{{ $s->IdSatker }}" {{ $selected_satker == $s->IdSatker ? 'selected' : '' }}>{{ $s->NamaSatker }}</option>
+                    <option value="{{ $s->IdSatker }}" {{ (string) $selected_satker === (string) $s->IdSatker ? 'selected' : '' }}>{{ $s->NamaSatker }}</option>
                     @endforeach
                 </select>
             </div>
@@ -30,8 +33,10 @@
         <div class="md:col-span-3">
             <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Pilihan Unit</label>
             <select name="pilihanUnitRingkas" id="pilihanUnitRingkas" class="w-full h-[50px] px-4 rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:ring-2 focus:ring-emerald-500 outline-none">
+                @if(!empty($allow_all_satker))
                 <option value="1" {{ request('pilihanUnitRingkas', 2) == 1 ? 'selected' : '' }}>Beserta satker di bawahnya</option>
-                <option value="2" {{ request('pilihanUnitRingkas', 2) == 2 ? 'selected' : '' }}>Hanya satker ini saja</option>
+                @endif
+                <option value="2" {{ empty($allow_all_satker) || request('pilihanUnitRingkas', 2) == 2 ? 'selected' : '' }}>Hanya satker ini saja</option>
             </select>
         </div>
         <div class="md:col-span-3">

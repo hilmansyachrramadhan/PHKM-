@@ -43,6 +43,15 @@ class AppUser extends Authenticatable
         return $this->belongsTo(Satker::class, 'id_satker', 'IdSatker');
     }
 
+    public function satkerLabel(): string
+    {
+        if ($this->id_satker === null && $this->access_all) {
+            return 'Semua Satuan Kerja';
+        }
+
+        return $this->satker?->NamaSatker ?? ($this->id_satker ? 'ID Satker: ' . $this->id_satker : '-');
+    }
+
     public function roleLabel(): string
     {
         return match ($this->role) {

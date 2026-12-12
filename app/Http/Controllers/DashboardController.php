@@ -32,16 +32,17 @@ class DashboardController extends Controller
      */
     public function index(Request $request)
     {
-        $filterSatker = $request->has('satker') ? $request->input('satker') : session('idSatker');
-        $levelSatker = session('levelSatker') ?? null;
-        $pilihanUnitRingkas = (int) $request->input('pilihanUnitRingkas', 2);
-
-        $satkerData = $this->satkerService->getSatkerById($filterSatker);
+        $resolved = $this->satkerService->resolveSatkerFilter($request);
+        $filterSatker = $resolved['filterSatker'];
+        $satkerData = $resolved['satkerData'];
+        $allowAllSatker = $this->satkerService->canAccessAllSatker();
+        $levelSatker = session('levelSatker') ?? ($allowAllSatker ? 1 : null);
+        $pilihanUnitRingkas = $this->satkerService->resolveUnitScope($request);
 
         try {
             $listSatker = $this->satkerService->getListSatker();
-            $sebaranPulau = $this->spatialService->getSebaranPulau();
-            $sebaranPusatKantor = $this->spatialService->getSebaranPusatKantor();
+            $sebaranPulau = $this->spatialService->getSebaranPulau($filterSatker, $satkerData, $pilihanUnitRingkas);
+            $sebaranPusatKantor = $this->spatialService->getSebaranPusatKantor($filterSatker, $satkerData, $pilihanUnitRingkas);
             $mapData = $this->spatialService->getMapCoordinates($filterSatker, $satkerData, $pilihanUnitRingkas);
 
             $profiling = $this->profilingService->getProfilingData($filterSatker, $satkerData, $pilihanUnitRingkas);
@@ -49,6 +50,7 @@ class DashboardController extends Controller
             return view('halaman_depan', array_merge([
                 'list_satker' => $listSatker,
                 'selected_satker' => $filterSatker,
+                'allow_all_satker' => $allowAllSatker,
                 'map_data' => $mapData,
                 'sebaran_pulau' => $sebaranPulau,
                 'sebaran_pusat_kantor' => $sebaranPusatKantor,
@@ -64,11 +66,12 @@ class DashboardController extends Controller
      */
     public function performance(Request $request)
     {
-        $filterSatker = $request->has('satker') ? $request->input('satker') : session('idSatker');
+        $resolved = $this->satkerService->resolveSatkerFilter($request);
+        $filterSatker = $resolved['filterSatker'];
+        $satkerData = $resolved['satkerData'];
+        $allowAllSatker = $this->satkerService->canAccessAllSatker();
         $filterTahun = $request->input('tahun');
-        $pilihanUnitRingkas = (int) $request->input('pilihanUnitRingkas', 2);
-
-        $satkerData = $this->satkerService->getSatkerById($filterSatker);
+        $pilihanUnitRingkas = $this->satkerService->resolveUnitScope($request);
 
         try {
             $listSatker = $this->satkerService->getListSatker();
@@ -86,6 +89,7 @@ class DashboardController extends Controller
                 'skp_perilaku' => $metrics['skp_perilaku'],
                 'list_satker' => $listSatker,
                 'selected_satker' => $filterSatker,
+                'allow_all_satker' => $allowAllSatker,
                 'selected_tahun' => $filterTahun,
             ]);
         } catch (\Exception $e) {

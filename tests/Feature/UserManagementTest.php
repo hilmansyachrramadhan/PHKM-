@@ -312,4 +312,34 @@ class UserManagementTest extends TestCase
 
         $this->assertNotNull(AppUser::find($admin->id));
     }
+
+    public function test_superadmin_can_assign_all_satker_option_in_user_management(): void
+    {
+        $admin = $this->superadmin();
+
+        $this->actingAs($admin, 'web')
+            ->get(route('users.create'))
+            ->assertStatus(200)
+            ->assertSee('Semua Satuan Kerja');
+
+        $response = $this->actingAs($admin, 'web')->post(route('users.store'), [
+            'nip' => '199801012025011099',
+            'nama' => 'Superadmin Semua Satker',
+            'role' => 'superadmin',
+            'password' => 'rahasia123',
+            'password_confirmation' => 'rahasia123',
+            'id_satker' => 'all',
+            'access_all' => '0',
+            'is_active' => '1',
+        ]);
+
+        $response->assertRedirect(route('users.index'));
+
+        $created = AppUser::where('nip', '199801012025011099')->first();
+        $this->assertNotNull($created);
+        $this->assertNull($created->id_satker);
+        $this->assertSame(1, (int) $created->level_satker);
+        $this->assertTrue($created->access_all);
+        $this->assertSame('Semua Satuan Kerja', $created->satkerLabel());
+    }
 }

@@ -26,10 +26,11 @@ class PerformanceApiController extends Controller
     public function index(Request $request): JsonResponse
     {
         try {
-            $filterSatker = $request->has('satker') ? $request->input('satker') : session('idSatker');
+            $resolved = $this->satkerService->resolveSatkerFilter($request);
+            $filterSatker = $resolved['filterSatker'];
+            $satkerData = $resolved['satkerData'];
             $filterTahun = $request->input('tahun');
-            $pilihanUnitRingkas = (int) $request->input('pilihanUnitRingkas', 2);
-            $satkerData = $this->satkerService->getSatkerById($filterSatker);
+            $pilihanUnitRingkas = $this->satkerService->resolveUnitScope($request);
 
             $metrics = $this->skpService->getPerformanceMetrics(
                 $filterSatker,
@@ -43,7 +44,7 @@ class PerformanceApiController extends Controller
                 'message' => 'Data kinerja SKP berhasil diambil',
                 'filter' => [
                     'satker_id' => $filterSatker,
-                    'satker_nama' => $satkerData?->NamaSatker,
+                    'satker_nama' => $filterSatker === 'all' ? 'Semua Satuan Kerja' : $satkerData?->NamaSatker,
                     'tahun' => $filterTahun ?? [2022, 2023, 2024, 2025],
                     'pilihan_unit_ringkas' => $pilihanUnitRingkas,
                 ],

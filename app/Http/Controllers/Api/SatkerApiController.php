@@ -48,14 +48,22 @@ class SatkerApiController extends Controller
     public function filters(): JsonResponse
     {
         try {
+            $canAll = $this->satkerService->canAccessAllSatker();
+            $pilihanUnit = $canAll
+                ? [
+                    ['value' => 1, 'label' => 'Beserta satker di bawahnya'],
+                    ['value' => 2, 'label' => 'Hanya satker ini saja'],
+                ]
+                : [
+                    ['value' => 2, 'label' => 'Hanya satker ini saja'],
+                ];
+
             return response()->json([
                 'status' => 'success',
                 'data' => [
+                    'allow_all_satker' => $canAll,
                     'satkers' => $this->satkerService->getListSatker(),
-                    'pilihan_unit' => [
-                        ['value' => 1, 'label' => 'Beserta satker di bawahnya'],
-                        ['value' => 2, 'label' => 'Hanya satker ini saja'],
-                    ],
+                    'pilihan_unit' => $pilihanUnit,
                     'tahun_skp' => ['2022', '2023', '2024', '2025'],
                 ],
             ], 200);

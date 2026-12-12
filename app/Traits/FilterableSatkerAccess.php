@@ -17,53 +17,38 @@ trait FilterableSatkerAccess
      */
     public function scopeFilterSatker(Builder $query, $tableNameOpsional = 'tmst_satker')
     {
-        $idSatker = session('idSatker');
-        $levelSatker = session('levelSatker');
-
-        $accesAll = session('accesAll');
-
-        // LOGIC UNTUK ESELON 1
-        if ($levelSatker == 1 || $accesAll) {
-            $idSatkerBUA_Bawas_MA = [
-                config('sikep.idSatkerBUA'),
-                config('sikep.idSatkerBawas'),
-                config('sikep.idSatkerMA')
-            ];
-
-            if (in_array($idSatker, $idSatkerBUA_Bawas_MA)) {
-                // Return all satker
+        if (Auth::guard('web')->check()) {
+            $user = Auth::guard('web')->user();
+            $accesAll = session()->has('accesAll') ? (bool) session('accesAll') : (bool) $user->access_all;
+            if ($accesAll) {
                 return $query;
-            } elseif ($idSatker == config('sikep.idSatkerBadilag')) {
-                $query->where(function ($q) use ($idSatker, $tableNameOpsional) {
-                    $q->where('IdBandingLingkunganPeradilan', config('sikep.idLingkunganAgama'))
-                        ->orWhere($tableNameOpsional . '.IdSatker', $idSatker);
-                });
-            } elseif ($idSatker == config('sikep.idSatkerBadilum')) {
-                $query->where(function ($q) use ($idSatker, $tableNameOpsional) {
-                    $q->where('IdBandingLingkunganPeradilan', config('sikep.idLingkunganUmum'))
-                        ->orWhere($tableNameOpsional . '.IdSatker', $idSatker);
-                });
-            } elseif ($idSatker == config('sikep.idSatkerBadimiltun')) {
-                $lingkunganMiltun = [
-                    config('sikep.idLingkunganMiliter'),
-                    config('sikep.idLingkunganTUN')
-                ];
-                $query->where(function ($q) use ($idSatker, $tableNameOpsional, $lingkunganMiltun) {
-                    $q->whereIn('IdBandingLingkunganPeradilan', $lingkunganMiltun)
-                        ->orWhere($tableNameOpsional . '.IdSatker', $idSatker);
-                });
             }
-        } elseif ($levelSatker == 2) {
-            // LOGIC UNTUK TINGKAT BANDING (Level 2)
-            $query->where(function ($q) use ($idSatker, $tableNameOpsional) {
-                $q->where('IdBanding', $idSatker)
-                    ->orWhere($tableNameOpsional . '.IdSatker', $idSatker);
-            });
-        } else {
-            // LOGIC DEFAULT (Tingkat Pertama)
-            $query->where($tableNameOpsional . '.IdSatker', $idSatker);
+
+            $idSatker = session('idSatker') ?? $user->id_satker;
+
+            return $query->where($tableNameOpsional . '.IdSatker', $idSatker);
         }
 
-        return $query;
+        $idSatker = session('idSatker');
+        $levelSatker = session('levelSatker');
+        $accesAll = session('accesAll');
+
+        if (!Auth::guard('sso')->check() && !$idSatker && !$accesAll) {
+            return $query;
+        }
+
+        if ($accesAll) {
+            return $query;
+        }
+
+        if ($levelSatker == 1 && in_array($idSatker, [
+            config('sikep.idSatkerBUA'),
+            config('sikep.idSatkerBawas'),
+            config('sikep.idSatkerMA'),
+        ])) {
+            return $query;
+        }
+
+        return $query->where($tableNameOpsional . '.IdSatker', $idSatker);
     }
 }

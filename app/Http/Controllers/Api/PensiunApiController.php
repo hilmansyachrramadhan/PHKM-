@@ -23,10 +23,16 @@ class PensiunApiController extends Controller
      * Endpoint API Top 5 Satker Pensiun Multi-Horizon (T, T+3, T+5).
      * GET /api/v1/pensiun/top
      */
-    public function top(): JsonResponse
+    public function top(Request $request): JsonResponse
     {
         try {
-            $data = $this->pensiunService->getTopPensiunMultiHorizon();
+            $resolved = $this->satkerService->resolveSatkerFilter($request);
+            $pilihanUnitRingkas = $this->satkerService->resolveUnitScope($request);
+            $data = $this->pensiunService->getTopPensiunMultiHorizon(
+                $resolved['filterSatker'],
+                $resolved['satkerData'],
+                $pilihanUnitRingkas
+            );
 
             return response()->json([
                 'status' => 'success',
@@ -53,7 +59,9 @@ class PensiunApiController extends Controller
         ]);
 
         try {
-            $idSatker = $request->input('id');
+            $idSatker = (!$this->satkerService->canAccessAllSatker() && $this->satkerService->effectiveSatkerId())
+                ? $this->satkerService->effectiveSatkerId()
+                : $request->input('id');
             $tahun = (int) $request->input('tahun');
 
             $data = $this->pensiunService->getDetailSatker($idSatker, $tahun);
@@ -80,8 +88,9 @@ class PensiunApiController extends Controller
     public function list(Request $request): JsonResponse
     {
         try {
-            $filterSatker = $request->has('satker') ? $request->input('satker') : session('idSatker');
-            $satkerData = $this->satkerService->getSatkerById($filterSatker);
+            $resolved = $this->satkerService->resolveSatkerFilter($request);
+            $filterSatker = $resolved['filterSatker'];
+            $satkerData = $resolved['satkerData'];
 
             $filters = [
                 'satker' => $filterSatker,
@@ -89,7 +98,7 @@ class PensiunApiController extends Controller
                 'search' => $request->input('search'),
                 'jabatan' => $request->input('jabatan'),
                 'tahun_target' => $request->input('tahun_target', date('Y')),
-                'pilihanUnitRingkas' => (int) $request->input('pilihanUnitRingkas', 2),
+                'pilihanUnitRingkas' => $this->satkerService->resolveUnitScope($request),
             ];
 
             $perPage = (int) $request->input('per_page', 20);
