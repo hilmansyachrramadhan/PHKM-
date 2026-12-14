@@ -103,7 +103,6 @@ def run_aggregation():
     """
     cursor.execute(insert_durasi_sql)
     print(f"    ✓ gold_durasi_layanan calculated: {cursor.rowcount} aggregate records.")
-
     cursor.close()
     conn.close()
 

@@ -10,9 +10,9 @@ class SpatialService
     /**
      * Mengambil sebaran wilayah kerja berdasarkan blok pulau besar.
      */
-    public function getSebaranPulau()
+    public function getSebaranPulau($filterSatker = null, $satkerData = null, $pilihanUnitRingkas = 2)
     {
-        return DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
+        $query = DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
             ->join('tmst_struktur_organisasi as tso', 'tp.IdStrukturOrganisasi', '=', 'tso.IdRefStrukturOrganisasi')
             ->join('tmst_satker as ts', 'tso.IdSatker', '=', 'ts.IdSatker')
             ->select(
@@ -28,8 +28,17 @@ class SpatialService
                     END as blok_pulau"),
                 DB::raw('count(tp.IdPegawai) as total')
             )
-            ->whereIn('tp.StatusPegawai', [1, 2, 3, 5, 6, 9, 14, 15])
-            ->groupBy('blok_pulau')
+            ->whereIn('tp.StatusPegawai', [1, 2, 3, 5, 6, 9, 14, 15]);
+
+        if ($filterSatker && $satkerData) {
+            if ($pilihanUnitRingkas == 1) {
+                QueryHelper::applyWhereByTingkatPeradilan($query, $satkerData, 'ts.IdSatker', 'ts');
+            } else {
+                QueryHelper::applyWhereBySatker($query, $satkerData, 'ts.IdSatker');
+            }
+        }
+
+        return $query->groupBy('blok_pulau')
             ->orderBy('total', 'desc')
             ->get();
     }
@@ -37,17 +46,27 @@ class SpatialService
     /**
      * Mengambil sebaran pusat vs kantor wilayah.
      */
-    public function getSebaranPusatKantor()
+    public function getSebaranPusatKantor($filterSatker = null, $satkerData = null, $pilihanUnitRingkas = 2)
     {
-        return DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
+        $query = DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
             ->join('tmst_struktur_organisasi as tso', 'tp.IdStrukturOrganisasi', '=', 'tso.IdRefStrukturOrganisasi')
+            ->leftJoin('tmst_satker as ts', 'tso.IdSatker', '=', 'ts.IdSatker')
             ->join('tref_lokasi as tl', 'tso.LokasiStrukturOrganisasi', '=', 'tl.IdLokasi')
             ->select(
                 DB::raw('count(tp.IdPegawai) as total'),
                 'tl.NamaLokasi'
             )
-            ->whereIn('tp.StatusPegawai', [1, 2, 3, 5, 6, 9, 14, 15])
-            ->groupBy('tl.NamaLokasi')
+            ->whereIn('tp.StatusPegawai', [1, 2, 3, 5, 6, 9, 14, 15]);
+
+        if ($filterSatker && $satkerData) {
+            if ($pilihanUnitRingkas == 1) {
+                QueryHelper::applyWhereByTingkatPeradilan($query, $satkerData, 'ts.IdSatker', 'ts');
+            } else {
+                QueryHelper::applyWhereBySatker($query, $satkerData, 'ts.IdSatker');
+            }
+        }
+
+        return $query->groupBy('tl.NamaLokasi')
             ->orderBy('tl.NamaLokasi', 'desc')
             ->get();
     }

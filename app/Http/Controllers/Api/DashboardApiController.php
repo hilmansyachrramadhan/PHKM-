@@ -32,9 +32,10 @@ class DashboardApiController extends Controller
     public function profiling(Request $request): JsonResponse
     {
         try {
-            $filterSatker = $request->has('satker') ? $request->input('satker') : session('idSatker');
-            $pilihanUnitRingkas = (int) $request->input('pilihanUnitRingkas', 2);
-            $satkerData = $this->satkerService->getSatkerById($filterSatker);
+            $resolved = $this->satkerService->resolveSatkerFilter($request);
+            $filterSatker = $resolved['filterSatker'];
+            $satkerData = $resolved['satkerData'];
+            $pilihanUnitRingkas = $this->satkerService->resolveUnitScope($request);
 
             $data = $this->profilingService->getProfilingData($filterSatker, $satkerData, $pilihanUnitRingkas);
 
@@ -43,7 +44,7 @@ class DashboardApiController extends Controller
                 'message' => 'Data profiling pegawai berhasil diambil',
                 'filter' => [
                     'satker_id' => $filterSatker,
-                    'satker_nama' => $satkerData?->NamaSatker,
+                    'satker_nama' => $filterSatker === 'all' ? 'Semua Satuan Kerja' : $satkerData?->NamaSatker,
                     'pilihan_unit_ringkas' => $pilihanUnitRingkas,
                 ],
                 'data' => $data,
@@ -63,9 +64,10 @@ class DashboardApiController extends Controller
     public function spatialMarkers(Request $request): JsonResponse
     {
         try {
-            $filterSatker = $request->has('satker') ? $request->input('satker') : session('idSatker');
-            $pilihanUnitRingkas = (int) $request->input('pilihanUnitRingkas', 2);
-            $satkerData = $this->satkerService->getSatkerById($filterSatker);
+            $resolved = $this->satkerService->resolveSatkerFilter($request);
+            $filterSatker = $resolved['filterSatker'];
+            $satkerData = $resolved['satkerData'];
+            $pilihanUnitRingkas = $this->satkerService->resolveUnitScope($request);
 
             $markers = $this->spatialService->getMapCoordinates($filterSatker, $satkerData, $pilihanUnitRingkas);
 
@@ -86,10 +88,16 @@ class DashboardApiController extends Controller
      * Endpoint API Sebaran Blok Pulau.
      * GET /api/v1/spatial/islands
      */
-    public function spatialIslands(): JsonResponse
+    public function spatialIslands(Request $request): JsonResponse
     {
         try {
-            $islands = $this->spatialService->getSebaranPulau();
+            $resolved = $this->satkerService->resolveSatkerFilter($request);
+            $pilihanUnitRingkas = $this->satkerService->resolveUnitScope($request);
+            $islands = $this->spatialService->getSebaranPulau(
+                $resolved['filterSatker'],
+                $resolved['satkerData'],
+                $pilihanUnitRingkas
+            );
 
             return response()->json([
                 'status' => 'success',
@@ -107,10 +115,16 @@ class DashboardApiController extends Controller
      * Endpoint API Sebaran Lokasi Kantor Pusat vs Daerah.
      * GET /api/v1/spatial/offices
      */
-    public function spatialOffices(): JsonResponse
+    public function spatialOffices(Request $request): JsonResponse
     {
         try {
-            $offices = $this->spatialService->getSebaranPusatKantor();
+            $resolved = $this->satkerService->resolveSatkerFilter($request);
+            $pilihanUnitRingkas = $this->satkerService->resolveUnitScope($request);
+            $offices = $this->spatialService->getSebaranPusatKantor(
+                $resolved['filterSatker'],
+                $resolved['satkerData'],
+                $pilihanUnitRingkas
+            );
 
             return response()->json([
                 'status' => 'success',

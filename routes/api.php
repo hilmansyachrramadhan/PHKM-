@@ -5,6 +5,8 @@ use App\Http\Controllers\Api\PegawaiApiController;
 use App\Http\Controllers\Api\PensiunApiController;
 use App\Http\Controllers\Api\PerformanceApiController;
 use App\Http\Controllers\Api\SatkerApiController;
+use App\Http\Controllers\Api\UserApiController;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -31,9 +33,22 @@ Route::prefix('v1')->group(function () {
     // 4. Performance SKP 4-Tahun Engine
     Route::get('/performance', [PerformanceApiController::class, 'index'])->name('api.v1.performance');
 
-    // 5. Reference / Satker Directory
+    // 5. Reference / Satker & Filter Directory
     Route::get('/satker', [SatkerApiController::class, 'index'])->name('api.v1.satker.index');
+    Route::get('/filters', [SatkerApiController::class, 'filters'])->name('api.v1.filters');
 
     // 6. Pegawai Resource CRUD
     Route::apiResource('pegawai', PegawaiApiController::class);
+
+    // 7. Manajemen User CRUD (Khusus Superadmin + CSRF)
+    Route::middleware(['auth:web,sso', 'superadmin', ValidateCsrfToken::class])
+        ->prefix('users')
+        ->name('api.v1.users.')
+        ->group(function () {
+            Route::get('/', [UserApiController::class, 'index'])->name('index');
+            Route::post('/', [UserApiController::class, 'store'])->name('store');
+            Route::put('/{user}', [UserApiController::class, 'update'])->name('update');
+            Route::patch('/{user}/toggle-status', [UserApiController::class, 'toggleStatus'])->name('toggle-status');
+            Route::delete('/{user}', [UserApiController::class, 'destroy'])->name('destroy');
+        });
 });

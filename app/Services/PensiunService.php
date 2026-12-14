@@ -10,14 +10,24 @@ class PensiunService
     /**
      * Menghitung proyeksi Top 5 Satker rawan pensiun untuk 3 horizon (T, T+3, T+5).
      */
-    public function getTopPensiunMultiHorizon()
+    public function getTopPensiunMultiHorizon($filterSatker = null, $satkerData = null, $pilihanUnitRingkas = 2)
     {
         $tahunIni = (int) date('Y');
         $tahun3 = $tahunIni + 3;
         $tahun5 = $tahunIni + 5;
 
-        $getTop5 = function ($tahun) {
-            return DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
+        $applySatkerScope = function ($query) use ($filterSatker, $satkerData, $pilihanUnitRingkas) {
+            if ($filterSatker && $satkerData) {
+                if ($pilihanUnitRingkas == 1) {
+                    QueryHelper::applyWhereByTingkatPeradilan($query, $satkerData, 'ts.IdSatker', 'ts');
+                } else {
+                    QueryHelper::applyWhereBySatker($query, $satkerData, 'ts.IdSatker');
+                }
+            }
+        };
+
+        $getTop5 = function ($tahun) use ($applySatkerScope) {
+            $query = DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
                 ->leftJoin('tref_jabatan as tj', 'tp.IdJabatan', '=', 'tj.IdNamaJabatan')
                 ->leftJoin('tmst_struktur_organisasi as tso', 'tp.IdStrukturOrganisasi', '=', 'tso.IdRefStrukturOrganisasi')
                 ->leftJoin('tmst_satker as ts', 'tso.IdSatker', '=', 'ts.IdSatker')
@@ -27,22 +37,30 @@ class PensiunService
                     DB::raw('COUNT(tp.IdPegawai) as total')
                 )
                 ->whereNotIn('tp.StatusPegawai', [4, 7, 8, 10, 11, 12, 13, 999])
-                ->whereRaw('YEAR(DATE_ADD(tp.TanggalLahir, INTERVAL tj.UsiaPensiunJabatan YEAR)) = ?', [$tahun])
-                ->groupBy('ts.IdSatker', 'ts.NamaSatker')
+                ->whereRaw('YEAR(DATE_ADD(tp.TanggalLahir, INTERVAL tj.UsiaPensiunJabatan YEAR)) = ?', [$tahun]);
+
+            $applySatkerScope($query);
+
+            return $query->groupBy('ts.IdSatker', 'ts.NamaSatker')
                 ->orderBy('total', 'desc')
                 ->limit(5)
                 ->get();
         };
 
         // Query sebaran kelompok jabatan pensiun tahun berjalan
-        $statsJabatan = DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
+        $statsQuery = DB::connection('mysql_eksternal')->table('tmst_pegawai as tp')
             ->leftJoin('tref_jabatan as tj', 'tp.IdJabatan', '=', 'tj.IdNamaJabatan')
             ->leftJoin('tref_kelompok_jabatan as tkj', 'tj.IdKelompokJabatan', '=', 'tkj.IdKelompokJabatan')
+            ->leftJoin('tmst_struktur_organisasi as tso', 'tp.IdStrukturOrganisasi', '=', 'tso.IdRefStrukturOrganisasi')
+            ->leftJoin('tmst_satker as ts', 'tso.IdSatker', '=', 'ts.IdSatker')
             ->select('tkj.NamaKelompokJabatan as label', DB::raw('COUNT(tp.IdPegawai) as jumlah'))
             ->whereNotNull('tkj.NamaKelompokJabatan')
             ->whereNotIn('tp.StatusPegawai', [4, 7, 8, 10, 11, 12, 13, 999])
-            ->whereRaw('YEAR(DATE_ADD(tp.TanggalLahir, INTERVAL tj.UsiaPensiunJabatan YEAR)) = ?', [$tahunIni])
-            ->groupBy('label')
+            ->whereRaw('YEAR(DATE_ADD(tp.TanggalLahir, INTERVAL tj.UsiaPensiunJabatan YEAR)) = ?', [$tahunIni]);
+
+        $applySatkerScope($statsQuery);
+
+        $statsJabatan = $statsQuery->groupBy('label')
             ->orderBy('jumlah', 'desc')
             ->get();
 
