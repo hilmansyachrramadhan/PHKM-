@@ -45,24 +45,33 @@
                 @endforeach
             </select>
         </div>
-        <div class="md:col-span-4">
+        <div class="md:col-span-3">
             <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Pilihan Unit</label>
             <select name="pilihanUnitRingkas" class="w-full h-[50px] px-4 rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:ring-2 focus:ring-emerald-500 outline-none" onchange="this.form.submit()">
                 <option value="1" {{ request('pilihanUnitRingkas', 2) == 1 ? 'selected' : '' }}>Beserta satker di bawahnya</option>
                 <option value="2" {{ request('pilihanUnitRingkas', 2) == 2 ? 'selected' : '' }}>Hanya satker ini saja</option>
             </select>
         </div>
-        <div class="md:col-span-3">
-            <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Tahun SK</label>
-            <select name="tahun" onchange="this.form.submit()" class="w-full h-[50px] px-4 rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:ring-2 focus:ring-emerald-500 outline-none">
-                <option value="">Semua Tahun</option>
+        <div class="md:col-span-2">
+            <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Tahun Awal</label>
+            <select name="tahun_awal" onchange="this.form.submit()" class="w-full h-[50px] px-4 rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:ring-2 focus:ring-emerald-500 outline-none">
+                <option value="">Dari Tahun</option>
                 @foreach($available_years as $yr)
-                <option value="{{ $yr }}" {{ (string) $selected_tahun === (string) $yr ? 'selected' : '' }}>{{ $yr }}</option>
+                <option value="{{ $yr }}" {{ (string) $selected_tahun_awal === (string) $yr ? 'selected' : '' }}>{{ $yr }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="md:col-span-2">
+            <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Tahun Akhir</label>
+            <select name="tahun_akhir" onchange="this.form.submit()" class="w-full h-[50px] px-4 rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:ring-2 focus:ring-emerald-500 outline-none">
+                <option value="">Sampai Tahun</option>
+                @foreach($available_years as $yr)
+                <option value="{{ $yr }}" {{ (string) $selected_tahun_akhir === (string) $yr ? 'selected' : '' }}>{{ $yr }}</option>
                 @endforeach
             </select>
         </div>
         <div class="md:col-span-1 flex justify-center">
-            @if($selected_satker || $selected_tahun)
+            @if($selected_satker || $selected_tahun_awal || $selected_tahun_akhir)
             <a href="{{ route('durasi.layanan') }}" class="h-[50px] w-full flex items-center justify-center bg-slate-100 text-slate-500 rounded-2xl hover:bg-slate-200 transition-all shadow-sm" title="Reset">✕</a>
             @endif
         </div>

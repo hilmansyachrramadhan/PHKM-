@@ -107,7 +107,11 @@ class DashboardController extends Controller
     public function durasiLayanan(Request $request)
     {
         $filterSatker = $request->has('satker') ? $request->input('satker') : session('idSatker');
-        $filterTahun = $request->input('tahun');
+        $tahunAwal = $request->input('tahun_awal');
+        $tahunAkhir = $request->input('tahun_akhir');
+        if ($tahunAwal && $tahunAkhir && (int) $tahunAwal > (int) $tahunAkhir) {
+            [$tahunAwal, $tahunAkhir] = [$tahunAkhir, $tahunAwal];
+        }
         $pilihanUnitRingkas = (int) $request->input('pilihanUnitRingkas', 2);
 
         $satkerData = $this->satkerService->getSatkerById($filterSatker);
@@ -117,14 +121,16 @@ class DashboardController extends Controller
             $insights = $this->layananDurationService->getDurationInsights(
                 $filterSatker,
                 $satkerData,
-                $filterTahun,
+                $tahunAwal,
+                $tahunAkhir,
                 $pilihanUnitRingkas
             );
 
             return view('durasi_layanan', array_merge($insights, [
                 'list_satker' => $listSatker,
                 'selected_satker' => $filterSatker,
-                'selected_tahun' => $filterTahun,
+                'selected_tahun_awal' => $tahunAwal,
+                'selected_tahun_akhir' => $tahunAkhir,
             ]));
         } catch (\Exception $e) {
             return 'Koneksi Database Durasi Layanan Bermasalah: ' . $e->getMessage();

@@ -10,7 +10,7 @@ class LayananDurationService
     /**
      * Mengambil insight durasi administrasi pelayanan kepegawaian dari tabel Gold.
      */
-    public function getDurationInsights($filterSatker = null, $satkerData = null, $filterTahun = null, $pilihanUnitRingkas = 2): array
+    public function getDurationInsights($filterSatker = null, $satkerData = null, $tahunAwal = null, $tahunAkhir = null, $pilihanUnitRingkas = 2): array
     {
         $baseQuery = DB::table('gold_durasi_layanan as g')
             ->leftJoin('sikep_data.tmst_satker as ts', 'g.kode_unit', '=', 'ts.IdSatker');
@@ -23,8 +23,16 @@ class LayananDurationService
             }
         }
 
-        if ($filterTahun) {
-            $baseQuery->where('g.tahun_sk', (int) $filterTahun);
+        if ($tahunAwal && $tahunAkhir && (int) $tahunAwal > (int) $tahunAkhir) {
+            [$tahunAwal, $tahunAkhir] = [$tahunAkhir, $tahunAwal];
+        }
+
+        if ($tahunAwal) {
+            $baseQuery->where('g.tahun_sk', '>=', (int) $tahunAwal);
+        }
+
+        if ($tahunAkhir) {
+            $baseQuery->where('g.tahun_sk', '<=', (int) $tahunAkhir);
         }
 
         $summaryRow = (clone $baseQuery)
