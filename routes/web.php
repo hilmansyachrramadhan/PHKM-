@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\ChatbotController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\PegawaiController;
 use App\Http\Controllers\PensiunController;
@@ -44,6 +45,11 @@ Route::middleware('auth:web,sso')->group(function () {
 
     // Page Lama: Tabel Detail (Nanti di-hide dari Sidebar/Navbar)
     Route::get('/prediksi-pensiun', [PensiunController::class, 'index'])->name('pensiun.index');
+
+    // Chatbot OpenAI
+    Route::post('/chatbot/send', [ChatbotController::class, 'send'])
+        ->middleware('throttle:20,1')
+        ->name('chatbot.send');
 
     // Manajemen Pegawai
     Route::prefix('pegawai')->group(function () {

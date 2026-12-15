@@ -60,6 +60,7 @@
             position: relative;
         }
     </style>
+    <link rel="stylesheet" href="{{ asset('css/govbot.css') }}">
 </head>
 
 <body class="antialiased">
@@ -521,6 +522,11 @@
                 .catch(() => {});
         };
     </script>
+
+    @if ($activeUser)
+        @include('components.govbot')
+        <script src="{{ asset('js/govbot.js') }}" defer></script>
+    @endif
 
 </body>
 
