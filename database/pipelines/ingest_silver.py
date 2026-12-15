@@ -1,7 +1,7 @@
 import os
 import sys
 from datetime import datetime
-from db_connection import get_connection
+from db_connection import get_connection, get_ext_db_name
 
 def run_silver_transformation():
     print("==================================================")
@@ -9,19 +9,20 @@ def run_silver_transformation():
     print("==================================================")
     start_time = datetime.now()
 
+    ext_db = get_ext_db_name()
     conn = get_connection()
     cursor = conn.cursor()
 
     # 1. Ingest dim_jabatan from tref_jabatan
     print("--> 1. Transforming & Upserting dim_jabatan...")
-    upsert_jabatan_sql = """
+    upsert_jabatan_sql = f"""
     INSERT INTO dim_jabatan (id, nama_jabatan, created_at, updated_at)
     SELECT 
         CAST(IdNamaJabatan AS CHAR(50)) AS id,
         COALESCE(NamaJabatan, 'Jabatan Tidak Diketahui') AS nama_jabatan,
         NOW() AS created_at,
         NOW() AS updated_at
-    FROM sikep_data.tref_jabatan
+    FROM `{ext_db}`.tref_jabatan
     WHERE IdNamaJabatan IS NOT NULL
     ON DUPLICATE KEY UPDATE
         nama_jabatan = VALUES(nama_jabatan),
@@ -32,7 +33,20 @@ def run_silver_transformation():
 
     # 2. Ingest dim_unit_kerja from tmst_satker
     print("--> 2. Transforming & Upserting dim_unit_kerja...")
-    upsert_unit_sql = """
+    cursor.execute(
+        """
+        SELECT COLUMN_NAME
+        FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'tmst_satker'
+        """,
+        (ext_db,),
+    )
+    satker_cols = {row["COLUMN_NAME"] for row in cursor.fetchall()}
+    has_lokasi_col = "IdLokasiKerja" in satker_cols
+    lokasi_select = "ts.IdLokasiKerja AS id_lokasi,\n        tl.NamaLokasi AS nama_lokasi," if has_lokasi_col else "NULL AS id_lokasi,\n        NULL AS nama_lokasi,"
+    lokasi_join = f"LEFT JOIN `{ext_db}`.tref_lokasi tl ON ts.IdLokasiKerja = tl.IdLokasi" if has_lokasi_col else ""
+
+    upsert_unit_sql = f"""
     INSERT INTO dim_unit_kerja (
         id, nama_unit, kode_satker, id_pulau, blok_pulau,
         id_lokasi, nama_lokasi, id_banding, nama_banding,
@@ -53,8 +67,7 @@ def run_silver_transformation():
             WHEN ts.IdPulau IN ('7') THEN 'Papua'
             ELSE 'Lainnya'
         END AS blok_pulau,
-        ts.IdLokasiKerja AS id_lokasi,
-        tl.NamaLokasi AS nama_lokasi,
+        {lokasi_select}
         ts.IdBanding AS id_banding,
         ts2.NamaSatker AS nama_banding,
         ts.IdBandingLingkunganPeradilan AS id_banding_lingkungan_peradilan,
@@ -62,9 +75,9 @@ def run_silver_transformation():
         ts.longitude_dec AS longitude,
         NOW() AS created_at,
         NOW() AS updated_at
-    FROM sikep_data.tmst_satker ts
-    LEFT JOIN sikep_data.tref_lokasi tl ON ts.IdLokasiKerja = tl.IdLokasi
-    LEFT JOIN sikep_data.tmst_satker ts2 ON ts.IdBanding = ts2.IdSatker
+    FROM `{ext_db}`.tmst_satker ts
+    {lokasi_join}
+    LEFT JOIN `{ext_db}`.tmst_satker ts2 ON ts.IdBanding = ts2.IdSatker
     WHERE ts.IdSatker IS NOT NULL AND ts.IdSatker != ''
     ON DUPLICATE KEY UPDATE
         nama_unit = VALUES(nama_unit),
@@ -95,13 +108,13 @@ def run_silver_transformation():
     FROM sikep_data.tmst_pegawai
     WHERE NIPBaru IS NULL OR CHAR_LENGTH(TRIM(NIPBaru)) != 18 OR TRIM(NIPBaru) REGEXP '^[0-9]+$' = 0
     LIMIT 500;
-    """
+    """.replace("sikep_data.", f"`{ext_db}`.")
     cursor.execute(quarantine_sql)
     print(f"    ✓ quarantine_logs updated: {cursor.rowcount} anomalies logged.")
 
     # 4. Ingest dim_pegawai (Full Attribute & Tenure Transformation)
     print("--> 4. Transforming & Upserting dim_pegawai...")
-    upsert_pegawai_sql = """
+    upsert_pegawai_sql = f"""
     INSERT INTO dim_pegawai (
         nip, id_pegawai, nama, jenis_kelamin, tanggal_lahir,
         kode_golongan, id_jabatan, nama_jabatan, is_jabatan_teknis,
@@ -118,7 +131,7 @@ def run_silver_transformation():
             WHEN tp.JenisKelamin IN ('2', 'P', 'Perempuan', 'Wanita') THEN 'P'
             ELSE NULL 
         END AS jenis_kelamin,
-        NULLIF(tp.TanggalLahir, '0000-00-00') AS tanggal_lahir,
+        CASE WHEN tp.TanggalLahir REGEXP '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}$' AND tp.TanggalLahir != '0000-00-00' THEN tp.TanggalLahir ELSE NULL END AS tanggal_lahir,
         COALESCE(tgr.KodeGolonganRuang, tp.KodeGolonganRuang) AS kode_golongan,
         tp.IdJabatan AS id_jabatan,
         tj.NamaJabatan AS nama_jabatan,
@@ -135,16 +148,16 @@ def run_silver_transformation():
         tp.NIK AS nik,
         NOW() AS created_at,
         NOW() AS updated_at
-    FROM sikep_data.tmst_pegawai tp
-    LEFT JOIN sikep_data.tmst_struktur_organisasi tso ON tp.IdStrukturOrganisasi = tso.IdRefStrukturOrganisasi
-    LEFT JOIN sikep_data.tref_jabatan tj ON tp.IdJabatan = tj.IdNamaJabatan
-    LEFT JOIN sikep_data.tref_jenis_pegawai tjp ON tp.JenisPegawai = tjp.IdJenisPegawai
-    LEFT JOIN sikep_data.tref_tingkat_pendidikan ttp ON tp.IdTingkatPendidikan = ttp.IdRefTingkatPendidikan
-    LEFT JOIN sikep_data.tref_golongan_ruang tgr ON tp.KodeGolonganRuang = tgr.IdGolonganRuang
+    FROM `{ext_db}`.tmst_pegawai tp
+    LEFT JOIN `{ext_db}`.tmst_struktur_organisasi tso ON tp.IdStrukturOrganisasi = tso.IdRefStrukturOrganisasi
+    LEFT JOIN `{ext_db}`.tref_jabatan tj ON tp.IdJabatan = tj.IdNamaJabatan
+    LEFT JOIN `{ext_db}`.tref_jenis_pegawai tjp ON tp.JenisPegawai = tjp.IdJenisPegawai
+    LEFT JOIN `{ext_db}`.tref_tingkat_pendidikan ttp ON tp.IdTingkatPendidikan = ttp.IdRefTingkatPendidikan
+    LEFT JOIN `{ext_db}`.tref_golongan_ruang tgr ON tp.KodeGolonganRuang = tgr.IdGolonganRuang
     LEFT JOIN (
         SELECT IdPegawai, TIMESTAMPDIFF(YEAR, MIN(TMTJabatanMulai), NOW()) AS ThnMasaKerja
-        FROM sikep_data.trans_riwayat_jabatan
-        WHERE TMTJabatanMulai IS NOT NULL AND TMTJabatanMulai != '0000-00-00'
+        FROM `{ext_db}`.trans_riwayat_jabatan
+        WHERE TMTJabatanMulai REGEXP '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}$' AND TMTJabatanMulai != '0000-00-00'
         GROUP BY IdPegawai
     ) mk ON tp.IdPegawai = mk.IdPegawai
     WHERE tp.IdPegawai IS NOT NULL AND TRIM(tp.IdPegawai) != ''
@@ -174,7 +187,7 @@ def run_silver_transformation():
 
     # 5. Ingest fact_sikep_transaksi (Hybrid Sync - protect WEB_CRUD)
     print("--> 5. Upserting fact_sikep_transaksi (Protecting WEB_CRUD)...")
-    upsert_fact_sql = """
+    upsert_fact_sql = f"""
     INSERT INTO fact_sikep_transaksi (nip, kode_unit, skor_kinerja, golongan, sumber_data, created_at, updated_at)
     SELECT 
         TRIM(tp.IdPegawai) AS nip,
@@ -193,13 +206,13 @@ def run_silver_transformation():
         'HRIS_BATCH' AS sumber_data,
         NOW() AS created_at,
         NOW() AS updated_at
-    FROM sikep_data.tmst_pegawai tp
-    JOIN sikep_data.tmst_struktur_organisasi tso ON tp.IdStrukturOrganisasi = tso.IdRefStrukturOrganisasi
-    JOIN sikep_data.tmst_satker ts ON tso.IdSatker = ts.IdSatker
-    LEFT JOIN sikep_data.tref_golongan_ruang tgr ON tp.KodeGolonganRuang = tgr.IdGolonganRuang
+    FROM `{ext_db}`.tmst_pegawai tp
+    JOIN `{ext_db}`.tmst_struktur_organisasi tso ON tp.IdStrukturOrganisasi = tso.IdRefStrukturOrganisasi
+    JOIN `{ext_db}`.tmst_satker ts ON tso.IdSatker = ts.IdSatker
+    LEFT JOIN `{ext_db}`.tref_golongan_ruang tgr ON tp.KodeGolonganRuang = tgr.IdGolonganRuang
     LEFT JOIN (
         SELECT IdPegawai, MAX(NilaiSKP) AS NilaiSKP, MAX(PredikatKinerjaPegawai) AS PredikatKinerjaPegawai
-        FROM sikep_data.trans_riwayat_skp
+        FROM `{ext_db}`.trans_riwayat_skp
         WHERE TahunSKP >= 2022
         GROUP BY IdPegawai
     ) trs ON tp.IdPegawai = trs.IdPegawai

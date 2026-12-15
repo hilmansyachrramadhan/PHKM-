@@ -12,8 +12,10 @@ class LayananDurationService
      */
     public function getDurationInsights($filterSatker = null, $satkerData = null, $tahunAwal = null, $tahunAkhir = null, $pilihanUnitRingkas = 2): array
     {
+        $extDb = config('database.connections.mysql_eksternal.database') ?: 'sikep_data';
+
         $baseQuery = DB::table('gold_durasi_layanan as g')
-            ->leftJoin('sikep_data.tmst_satker as ts', 'g.kode_unit', '=', 'ts.IdSatker');
+            ->leftJoin("{$extDb}.tmst_satker as ts", 'g.kode_unit', '=', 'ts.IdSatker');
 
         if ($filterSatker && $satkerData) {
             if ($pilihanUnitRingkas == 1) {

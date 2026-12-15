@@ -1,7 +1,7 @@
 import os
 import sys
 from datetime import datetime
-from db_connection import get_connection
+from db_connection import get_connection, get_ext_db_name
 
 def run_ingestion():
     print("==================================================")
@@ -9,19 +9,20 @@ def run_ingestion():
     print("==================================================")
     start_time = datetime.now()
 
+    ext_db = get_ext_db_name()
     conn = get_connection()
     cursor = conn.cursor()
 
     # 1. UPSERT DIM_UNIT_KERJA
     print("--> 1. Ingesting dim_unit_kerja from tmst_satker...")
-    upsert_unit_sql = """
+    upsert_unit_sql = f"""
     INSERT INTO dim_unit_kerja (id, nama_unit, created_at, updated_at)
     SELECT 
         ts.IdSatker AS id,
         COALESCE(ts.NamaSatker, 'Satker Tanpa Nama') AS nama_unit,
         NOW() AS created_at,
         NOW() AS updated_at
-    FROM sikep_data.tmst_satker ts
+    FROM `{ext_db}`.tmst_satker ts
     WHERE ts.IdSatker IS NOT NULL AND ts.IdSatker != ''
     ON DUPLICATE KEY UPDATE
         nama_unit = VALUES(nama_unit),
@@ -32,7 +33,7 @@ def run_ingestion():
 
     # 2. UPSERT DIM_PEGAWAI (Using IdPegawai as unique identifier)
     print("--> 2. Ingesting dim_pegawai from tmst_pegawai...")
-    upsert_pegawai_sql = """
+    upsert_pegawai_sql = f"""
     INSERT INTO dim_pegawai (nip, nama, jenis_kelamin, created_at, updated_at)
     SELECT 
         TRIM(tp.IdPegawai) AS nip,
@@ -44,7 +45,7 @@ def run_ingestion():
         END AS jenis_kelamin,
         NOW() AS created_at,
         NOW() AS updated_at
-    FROM sikep_data.tmst_pegawai tp
+    FROM `{ext_db}`.tmst_pegawai tp
     WHERE tp.IdPegawai IS NOT NULL AND TRIM(tp.IdPegawai) != ''
     ON DUPLICATE KEY UPDATE
         nama = VALUES(nama),
@@ -56,7 +57,7 @@ def run_ingestion():
 
     # 3. UPSERT FACT_SIKEP_TRANSAKSI (Hybrid Protection: Never overwrite WEB_CRUD)
     print("--> 3. Ingesting fact_sikep_transaksi (Protecting WEB_CRUD)...")
-    upsert_fact_sql = """
+    upsert_fact_sql = f"""
     INSERT INTO fact_sikep_transaksi (nip, kode_unit, skor_kinerja, golongan, sumber_data, created_at, updated_at)
     SELECT 
         TRIM(tp.IdPegawai) AS nip,
@@ -75,13 +76,13 @@ def run_ingestion():
         'HRIS_BATCH' AS sumber_data,
         NOW() AS created_at,
         NOW() AS updated_at
-    FROM sikep_data.tmst_pegawai tp
-    JOIN sikep_data.tmst_struktur_organisasi tso ON tp.IdStrukturOrganisasi = tso.IdRefStrukturOrganisasi
-    JOIN sikep_data.tmst_satker ts ON tso.IdSatker = ts.IdSatker
-    LEFT JOIN sikep_data.tref_golongan_ruang tgr ON tp.KodeGolonganRuang = tgr.IdGolonganRuang
+    FROM `{ext_db}`.tmst_pegawai tp
+    JOIN `{ext_db}`.tmst_struktur_organisasi tso ON tp.IdStrukturOrganisasi = tso.IdRefStrukturOrganisasi
+    JOIN `{ext_db}`.tmst_satker ts ON tso.IdSatker = ts.IdSatker
+    LEFT JOIN `{ext_db}`.tref_golongan_ruang tgr ON tp.KodeGolonganRuang = tgr.IdGolonganRuang
     LEFT JOIN (
         SELECT IdPegawai, MAX(NilaiSKP) AS NilaiSKP, MAX(PredikatKinerjaPegawai) AS PredikatKinerjaPegawai
-        FROM sikep_data.trans_riwayat_skp
+        FROM `{ext_db}`.trans_riwayat_skp
         WHERE TahunSKP >= 2022
         GROUP BY IdPegawai
     ) trs ON tp.IdPegawai = trs.IdPegawai
